@@ -1,0 +1,335 @@
+      <!-- ========================================================
+           SLIDE 1: BÌA (ĐỀ TÀI + THÀNH VIÊN)
+           ======================================================== -->
+      <section class="slide slide-cover is-active" data-title="Trang bìa — Tên đề tài &amp; Thành viên">
+        <!-- Subtle geometric data-stream background -->
+        <svg class="cover-bg" viewBox="0 0 1280 720" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <g stroke="#4F7CFF" stroke-width="1">
+            <line x1="780" y1="0" x2="780" y2="720" stroke-opacity="0.25" />
+            <line x1="940" y1="0" x2="940" y2="720" stroke-opacity="0.25" />
+            <line x1="1100" y1="0" x2="1100" y2="720" stroke-opacity="0.25" />
+            <line x1="680" y1="180" x2="1280" y2="180" stroke-opacity="0.2" />
+            <line x1="680" y1="360" x2="1280" y2="360" stroke-opacity="0.2" />
+            <line x1="680" y1="540" x2="1280" y2="540" stroke-opacity="0.2" />
+          </g>
+          <path d="M620 520 L780 420 L940 310 L1100 175 L1280 90" stroke="#7AA2FF" stroke-width="2.5" stroke-opacity="0.7" />
+          <path d="M620 560 L780 485 L940 430 L1100 320 L1280 250" stroke="#4F7CFF" stroke-width="1.5" stroke-dasharray="6 6" stroke-opacity="0.6" />
+          <circle cx="780" cy="420" r="5" fill="#FFFFFF" />
+          <circle cx="940" cy="310" r="5" fill="#FFFFFF" />
+          <circle cx="1100" cy="175" r="6" fill="#7AA2FF" />
+        </svg>
+
+        <div class="cover-top">
+          <span>Trường Đại học Khoa học Tự nhiên — ĐHQGHN</span>
+          <span>Báo cáo Giữa kỳ · Nhóm 19</span>
+        </div>
+
+        <div class="cover-main">
+          <h1 class="cover-title">
+            Ứng dụng Apache Kafka và Spark trong xử lý luồng sự kiện và đảm bảo độ tin cậy dữ liệu thương mại điện tử theo thời gian thực
+          </h1>
+          <div class="cover-rule"></div>
+          <div class="cover-advisor">Giảng viên hướng dẫn: Nguyễn Thị Bích Thuỷ</div>
+        </div>
+
+        <div class="cover-members">
+          <div class="member-item">
+            <div class="m-name">Nguyễn Lê Tùng Dương</div>
+            <div class="m-id">23001512</div>
+          </div>
+          <div class="member-item">
+            <div class="m-name">Phan Đình Thái Bảo</div>
+            <div class="m-id">22001547</div>
+          </div>
+          <div class="member-item">
+            <div class="m-name">Chử Văn Hiệp</div>
+            <div class="m-id">22001576</div>
+          </div>
+          <div class="member-item">
+            <div class="m-name">Trần Thị Quỳnh Trang</div>
+            <div class="m-id">23000163</div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Chào thầy cô và các bạn. Hôm nay Nhóm 19 trình bày đề tài ứng dụng Apache Kafka và Apache Spark để xây dựng hệ thống xử lý luồng sự kiện và đảm bảo độ tin cậy dữ liệu thương mại điện tử theo thời gian thực. Bài trình bày gồm 4 phần lớn kèm Live Demo trực tiếp trên tập dữ liệu thật.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 2: [S] BIG DATA & 4 ĐẶC TRƯNG NIST
+           ======================================================== -->
+      <section class="slide" data-title="[S] Big Data — 4 đặc trưng cốt lõi theo NIST">
+        <h2 class="slide-title">
+          BỐN ĐẶC TRƯNG CỐT LÕI CỦA BIG DATA THEO NIST
+        </h2>
+
+        <div class="slide-body">
+          <div class="nist-grid">
+            <div class="nist-box">
+              <div class="nist-en">Volume</div>
+              <div class="nist-vi">Khối lượng</div>
+              <div class="nist-desc">Quy mô dữ liệu vượt khả năng lưu trữ và xử lý của một máy chủ đơn lẻ.</div>
+            </div>
+
+            <div class="nist-box">
+              <div class="nist-en">Variety</div>
+              <div class="nist-vi">Tính đa dạng</div>
+              <div class="nist-desc">Nhiều nguồn và cấu trúc khác nhau: log hành vi, giỏ hàng, thanh toán.</div>
+            </div>
+
+            <div class="nist-box is-focus">
+              <div class="nist-en">Velocity · Trọng tâm</div>
+              <div class="nist-vi">Tốc độ</div>
+              <div class="nist-desc">Dữ liệu phát sinh liên tục và cần cập nhật kết quả ngay trong lúc đến.</div>
+            </div>
+
+            <div class="nist-box is-focus">
+              <div class="nist-en">Variability · Trọng tâm</div>
+              <div class="nist-vi">Tính biến thiên</div>
+              <div class="nist-desc">Lưu lượng thay đổi đột ngột theo thời điểm, khó dự đoán trước.</div>
+            </div>
+          </div>
+
+          <div class="mode-compare">
+            <div class="mode-col">
+              <div class="mode-title">Xử lý lô (Batch Processing)</div>
+              <div class="mode-text">Gom dữ liệu rồi tính theo chu kỳ (cuối giờ/cuối ngày) &mdash; <strong>không đáp ứng được</strong> nhu cầu giám sát trực tiếp.</div>
+            </div>
+            <div class="mode-col is-stream">
+              <div class="mode-title">Xử lý luồng (Stream Processing)</div>
+              <div class="mode-text">Cập nhật kết quả <strong>liên tục ngay khi sự kiện đến</strong> &mdash; đòi hỏi kiến trúc phân tán để theo kịp tốc độ và biến thiên.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn: NIST Big Data Interoperability Framework (Volume 1: Definitions)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">2</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Theo định nghĩa của NIST, Big Data không có một ngưỡng dung lượng cố định mà được xác định bởi 4 đặc trưng: Khối lượng, Tính đa dạng, Tốc độ và Tính biến thiên. Với bài toán giám sát trực tuyến, Tốc độ và Tính biến thiên là hai đặc trưng quyết định — buộc hệ thống phải chuyển từ xử lý lô sang xử lý luồng phân tán.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 3: [S] 4 KHÓ KHĂN KHI XỬ LÝ LUỒNG PHÂN TÁN
+           ======================================================== -->
+      <section class="slide" data-title="[S] 4 khó khăn cốt lõi khi xử lý luồng phân tán">
+        <h2 class="slide-title">
+          BỐN KHÓ KHĂN CỐT LÕI KHI XỬ LÝ LUỒNG PHÂN TÁN
+        </h2>
+
+        <div class="slide-body">
+          <div class="num-cols">
+            <div class="num-col">
+              <div class="num-col-num">1</div>
+              <div class="num-col-head">Mất dữ liệu</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Mạng gián đoạn hoặc máy dừng <strong>trước khi kịp lưu bền</strong>.</li>
+                  <li>Lớp xử lý phía sau không thể tự khôi phục bản ghi đã mất.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="num-col">
+              <div class="num-col-num">2</div>
+              <div class="num-col-head">Trùng lặp</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Bên nhận đã ghi nhưng <strong>mất ACK</strong> khiến nguồn gửi lại.</li>
+                  <li>Tác vụ chạy lại sau lỗi dễ <strong>cộng đúp</strong> kết quả.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="num-col">
+              <div class="num-col-num">3</div>
+              <div class="num-col-head">Đến muộn &amp; lệch thứ tự</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Thời điểm phát sinh <strong>khác</strong> thời điểm xử lý.</li>
+                  <li>Dữ liệu đến sau có thể rơi vào cửa sổ thời gian đã đóng.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="num-col">
+              <div class="num-col-num">4</div>
+              <div class="num-col-head">Sập giữa chừng</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Dừng giữa lúc <strong>ghi kết quả</strong> và <strong>lưu tiến độ</strong>.</li>
+                  <li>Khó đồng bộ lại trạng thái giữa các thành phần độc lập.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">3</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Khi chuyển sang xử lý luồng phân tán trên nhiều máy độc lập, dữ liệu chảy qua nhiều bước nên 4 sự cố này gần như tất yếu xảy ra: Mất dữ liệu, Trùng lặp, Đến muộn và Sập giữa chừng.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 4: [C] GẮN VÀO BỐI CẢNH THƯƠNG MẠI ĐIỆN TỬ
+           ======================================================== -->
+      <section class="slide" data-title="[C] Bối cảnh TMĐT — Sai lệch doanh thu giờ cao điểm">
+        <h2 class="slide-title">
+          LỖI PHÂN TÁN LÀM SAI LỆCH DOANH THU TMĐT GIỜ CAO ĐIỂM
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-ecom">
+            <!-- Left: Peak Traffic Spike SVG Chart -->
+            <div class="chart-panel">
+              <div class="panel-label">Biến thiên lưu lượng sự kiện giờ cao điểm (minh hoạ Flash Sale)</div>
+              <svg viewBox="0 0 500 330" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Biểu đồ đột biến lưu lượng Flash Sale">
+                <!-- Gridlines -->
+                <g stroke="#E2E6EE" stroke-width="1">
+                  <line x1="56" y1="44" x2="480" y2="44" />
+                  <line x1="56" y1="110" x2="480" y2="110" />
+                  <line x1="56" y1="176" x2="480" y2="176" />
+                  <line x1="56" y1="242" x2="480" y2="242" />
+                </g>
+                <!-- Highlight Flash Sale window -->
+                <rect x="235" y="34" width="115" height="240" fill="#0018A8" fill-opacity="0.07" />
+                <line x1="235" y1="34" x2="235" y2="274" stroke="#0018A8" stroke-width="1.2" stroke-dasharray="4 4" />
+                <line x1="350" y1="34" x2="350" y2="274" stroke="#0018A8" stroke-width="1.2" stroke-dasharray="4 4" />
+                <text x="292" y="24" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#0018A8">FLASH SALE / BLACK FRIDAY</text>
+
+                <!-- Area under curve -->
+                <path d="M56 250 L130 246 L195 238 L235 218 L268 72 L294 52 L322 86 L350 198 L415 234 L480 242 L480 274 L56 274 Z"
+                      fill="#0018A8" fill-opacity="0.12" />
+                <!-- Traffic curve -->
+                <path d="M56 250 L130 246 L195 238 L235 218 L268 72 L294 52 L322 86 L350 198 L415 234 L480 242"
+                      fill="none" stroke="#0018A8" stroke-width="3" />
+
+                <!-- Peak marker -->
+                <circle cx="294" cy="52" r="5.5" fill="#C62828" />
+                <text x="306" y="56" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#C62828">Đột biến 10x–50x</text>
+
+                <!-- Axes -->
+                <line x1="56" y1="34" x2="56" y2="274" stroke="#111111" stroke-width="1.5" />
+                <line x1="56" y1="274" x2="480" y2="274" stroke="#111111" stroke-width="1.5" />
+
+                <!-- Y labels -->
+                <g font-family="Inter, sans-serif" font-size="11.5" fill="#525866" text-anchor="end">
+                  <text x="48" y="48">Cao</text>
+                  <text x="48" y="180">TB</text>
+                  <text x="48" y="276">0</text>
+                </g>
+                <!-- X labels -->
+                <g font-family="Inter, sans-serif" font-size="11.5" fill="#525866" text-anchor="middle">
+                  <text x="90" y="295">Bình thường</text>
+                  <text x="292" y="295">Giờ cao điểm</text>
+                  <text x="445" y="295">Sau sự kiện</text>
+                </g>
+                <text x="268" y="320" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">
+                  Hành vi xem (view), giỏ hàng (cart) và thanh toán (purchase) đổ về đồng thời
+                </text>
+              </svg>
+            </div>
+
+            <!-- Right: Clean Hairline Impact Table -->
+            <div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 30%;">Sự cố kỹ thuật</th>
+                    <th style="width: 38%;">Tình huống trên sàn TMĐT</th>
+                    <th style="width: 32%;">Hệ quả vận hành</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="err-name">Mất sự kiện</td>
+                    <td>Xác nhận thanh toán bị rớt khi hệ thống quá tải</td>
+                    <td class="impact-bad">Hụt doanh thu (GMV) &amp; thiếu đơn</td>
+                  </tr>
+                  <tr>
+                    <td class="err-name">Gửi lại / xử lý lặp</td>
+                    <td>Mất ACK hoặc sập dịch vụ khiến đơn bị tính hai lần</td>
+                    <td class="impact-bad">Phồng GMV, sai báo cáo</td>
+                  </tr>
+                  <tr>
+                    <td class="err-name">Đến muộn</td>
+                    <td>Cổng thanh toán xác nhận chậm hơn thời điểm mua</td>
+                    <td class="impact-bad">Lệch số liệu theo khung giờ</td>
+                  </tr>
+                  <tr>
+                    <td class="err-name">Sập giữa chừng</td>
+                    <td>Dashboard hiển thị nửa chừng khi đang cập nhật lô</td>
+                    <td class="impact-bad">Mất tin cậy vào dữ liệu live</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Ví dụ thực tế: Hệ thống theo dõi bán hàng trực tiếp dịp Black Friday / Cyber Monday (Shopify Live Map)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">3</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Đặt 4 lỗi kỹ thuật vừa rồi vào bối cảnh thực tế của sàn thương mại điện tử: trong các đợt Flash Sale hay Black Friday kiểu Shopify Live Map, lưu lượng view, cart, purchase tăng đột biến gấp hàng chục lần. Lúc này mỗi lỗi kỹ thuật lập tức biến thành sai lệch tiền thật trên dashboard: mất sự kiện làm hụt GMV, gửi lại làm phồng GMV, còn dữ liệu đến muộn làm sai biểu đồ doanh thu theo từng khung giờ.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 5: [Q] CÂU HỎI NGHIÊN CỨU (HIGH-IMPACT BILLBOARD)
+           ======================================================== -->
+      <section class="slide slide-question" data-title="[Q] Câu hỏi nghiên cứu">
+        <div class="slide-body">
+          <div class="q-kicker">Câu hỏi nghiên cứu</div>
+
+          <div class="q-statement">
+            “Làm thế nào để nền tảng thương mại điện tử xử lý <span class="hl-primary">hàng chục triệu sự kiện liên tục theo thời gian thực</span> mà <span class="hl-primary">không làm sai lệch số liệu doanh thu</span> khi xảy ra lỗi mạng, gửi lại hoặc sập hệ thống?”
+          </div>
+
+          <div class="q-pillars">
+            <div class="q-pillar">
+              <div class="q-pillar-title">Quy mô &amp; Tốc độ</div>
+              <div class="q-pillar-desc">Chịu tải lưu lượng đột biến</div>
+            </div>
+            <div class="q-pillar">
+              <div class="q-pillar-title">Độ chính xác</div>
+              <div class="q-pillar-desc">Không mất, không cộng lặp</div>
+            </div>
+            <div class="q-pillar">
+              <div class="q-pillar-title">Khả năng phục hồi</div>
+              <div class="q-pillar-desc">Tự khôi phục đúng sau sự cố</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">4</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Từ thực tế đó, câu hỏi trung tâm mà nhóm đặt ra là: Làm thế nào để nền tảng thương mại điện tử xử lý hàng chục triệu sự kiện liên tục theo thời gian thực mà không làm sai lệch số liệu doanh thu khi xảy ra lỗi mạng, gửi lại hoặc sập hệ thống? (Dừng 2 giây tạo điểm nhấn rồi chuyển sang Slide 5.)
+        </aside>
+      </section>
+

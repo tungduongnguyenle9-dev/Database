@@ -1,0 +1,501 @@
+      <!-- ========================================================
+           SLIDE 13: PHẦN 3 — SPARK (1/4) MICRO-BATCH & TIẾP NHẬN
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (1/4): Micro-batch &amp; tiếp nhận từ Kafka">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> MÔ HÌNH MICRO-BATCH VÀ TIẾP NHẬN TỪ KAFKA
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-visual-left">
+            <!-- Left: Micro-batch cycle SVG -->
+            <div>
+              <div class="panel-label">Vòng đời một Micro-batch (Structured Streaming)</div>
+              <svg viewBox="0 0 430 320" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chu trình 4 bước của Micro-batch trong Spark">
+                <defs>
+                  <marker id="arr-s1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+                  </marker>
+                </defs>
+
+                <!-- 1 -->
+                <rect x="16" y="18" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="16" y="18" width="174" height="26" fill="#0018A8" />
+                <text x="103" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 1</text>
+                <text x="103" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Đọc dải offset</text>
+                <text x="103" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">từ các partition Kafka</text>
+
+                <!-- 2 -->
+                <rect x="236" y="18" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="236" y="18" width="174" height="26" fill="#0018A8" />
+                <text x="323" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 2</text>
+                <text x="323" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Kiểm tra &amp; Tính</text>
+                <text x="323" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">lọc, khử trùng, gom nhóm</text>
+
+                <!-- 3 -->
+                <rect x="236" y="176" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="236" y="176" width="174" height="26" fill="#0018A8" />
+                <text x="323" y="194" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 3</text>
+                <text x="323" y="227" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Cập nhật State</text>
+                <text x="323" y="246" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">State Store &amp; Watermark</text>
+
+                <!-- 4 -->
+                <rect x="16" y="176" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="16" y="176" width="174" height="26" fill="#0018A8" />
+                <text x="103" y="194" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 4</text>
+                <text x="103" y="227" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Ghi Sink &amp; Commit</text>
+                <text x="103" y="246" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">xuất kết quả, lưu tiến độ</text>
+
+                <!-- Cycle arrows -->
+                <line x1="190" y1="60" x2="234" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+                <line x1="323" y1="102" x2="323" y2="174" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+                <line x1="236" y1="218" x2="192" y2="218" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+                <line x1="103" y1="176" x2="103" y2="104" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+
+                <text x="215" y="300" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">
+                  Driver lập lịch batch &middot; Các Executor chạy task song song
+                </text>
+              </svg>
+            </div>
+
+            <!-- Right: 3-level validation table + offset vs event_id -->
+            <div>
+              <div class="panel-label">Ba mức kiểm tra dữ liệu đầu vào từ Kafka</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 24%;">Mức kiểm tra</th>
+                    <th style="width: 44%;">Câu hỏi xác thực</th>
+                    <th style="width: 32%;">Trường trọng tâm</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. Byte</strong></td>
+                    <td>Giải mã chuỗi JSON sự kiện TMĐT được không?</td>
+                    <td><span class="mono">key</span>, <span class="mono">value</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. Cấu trúc</strong></td>
+                    <td><span class="mono">event_type &isin; {view, cart, purchase}</span>, <span class="mono">price &ge; 0</span>?</td>
+                    <td><span class="mono">event_type</span>, <span class="mono">price</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. Hợp đồng</strong></td>
+                    <td>Đủ thông tin tính GMV &amp; phễu theo khung giờ?</td>
+                    <td><span class="mono">event_id</span>, <span class="mono">event_time</span>, <span class="mono">category</span></td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <ul class="clean-list" style="margin-top: 22px;">
+                <li><strong>Tách biệt định danh:</strong> <span class="mono">(topic, partition, offset)</span> chỉ là vị trí log; <span class="mono">event_id</span> mới định danh giao dịch duy nhất.</li>
+                <li><strong>Tự quản lý tiến độ:</strong> Spark lưu offset vào Checkpoint riêng, không phụ thuộc offset commit của Kafka.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn: Apache Spark 4.0.1 Structured Streaming Programming Guide</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">13</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Spark Structured Streaming xem luồng dữ liệu như một bảng tăng dần vô hạn và xử lý theo từng vòng micro-batch. Khi đọc từ Kafka, Spark kiểm tra qua 3 mức từ byte, schema đến hợp đồng nghiệp vụ, và luôn phân biệt rõ offset của Kafka với event_id nghiệp vụ.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 14: PHẦN 3 — SPARK (2/4) KHỬ TRÙNG & TỔNG HỢP STATE
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (2/4): Khử trùng &amp; tổng hợp có trạng thái">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> KHỬ TRÙNG VÀ TỔNG HỢP CÓ TRẠNG THÁI
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-visual-right">
+            <!-- Left: Stateful Deduplication SVG -->
+            <div>
+              <div class="panel-label">Luồng khử trùng &amp; cập nhật trạng thái trong State Store</div>
+              <svg viewBox="0 0 510 300" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ State Store gồm tập event_id và tổng hợp N, GMV, Funnel">
+                <defs>
+                  <marker id="arr-s2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+                  </marker>
+                </defs>
+
+                <!-- Incoming events -->
+                <rect x="0" y="24" width="148" height="248" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
+                <text x="74" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">SỰ KIỆN TMĐT</text>
+                <rect x="12" y="70" width="124" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="74" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">view / cart</text>
+                <rect x="12" y="116" width="124" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="74" y="138" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_42 · $499</text>
+                <rect x="12" y="162" width="124" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="74" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_43 · $200</text>
+                <rect x="12" y="208" width="124" height="36" fill="#F5E6E6" stroke="#C62828" stroke-width="1" />
+                <text x="74" y="230" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#C62828">ev_42 (gửi lặp)</text>
+
+                <!-- Arrow to State Store -->
+                <line x1="148" y1="148" x2="188" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
+
+                <!-- State Store -->
+                <rect x="190" y="24" width="182" height="248" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="190" y="24" width="182" height="30" fill="#0018A8" />
+                <text x="281" y="44" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">SPARK STATE STORE</text>
+
+                <rect x="204" y="70" width="154" height="76" fill="#F4F5F7" />
+                <text x="281" y="93" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">1. Sổ định danh</text>
+                <text x="281" y="114" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#525866">{ev_42, ev_43}</text>
+                <text x="281" y="134" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Chặn ev_42 lặp</text>
+
+                <rect x="204" y="160" width="154" height="96" fill="#F4F5F7" />
+                <text x="281" y="182" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">2. Tổng hợp (electronics)</text>
+                <text x="281" y="204" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">Orders = 2</text>
+                <text x="281" y="224" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">GMV = $699</text>
+                <text x="281" y="244" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#525866">Funnel: view&rarr;buy</text>
+
+                <!-- Arrow to Output -->
+                <line x1="372" y1="148" x2="408" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
+
+                <!-- Output -->
+                <rect x="410" y="92" width="98" height="112" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
+                <text x="459" y="124" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#111111">Snapshot</text>
+                <text x="459" y="150" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">N = 2</text>
+                <text x="459" y="172" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">GMV $699</text>
+                <text x="459" y="192" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#525866">không đúp</text>
+              </svg>
+            </div>
+
+            <!-- Right: OW p.19 Icon Rows -->
+            <div class="icon-rows">
+              <div class="icon-row">
+                <div class="icon-circle">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2">
+                    <path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="9" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="icon-row-title">Khử trùng theo <span class="mono">event_id</span></div>
+                  <div class="icon-row-desc">Dùng <span class="mono">flatMapGroupsWithState</span> hoặc <span class="mono">dropDuplicatesWithinWatermark</span> để bỏ qua bản gửi lại giống nội dung.</div>
+                </div>
+              </div>
+
+              <div class="icon-row">
+                <div class="icon-circle">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2">
+                    <rect x="3" y="12" width="4" height="8" /><rect x="10" y="7" width="4" height="13" /><rect x="17" y="3" width="4" height="17" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="icon-row-title">Tổng hợp theo khóa cửa sổ</div>
+                  <div class="icon-row-desc">Gom nhóm theo <span class="mono">(window, category)</span> để cập nhật đồng thời số lượt mua, GMV và phễu chuyển đổi.</div>
+                </div>
+              </div>
+
+              <div class="icon-row">
+                <div class="icon-circle">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2">
+                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="icon-row-title">Phạm vi giữ State hữu hạn</div>
+                  <div class="icon-row-desc">Sổ định danh không lưu vĩnh viễn &mdash; <strong>chống trùng chỉ có hiệu lực trong ngưỡng Watermark</strong> để tránh tràn RAM.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">14</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Để khử trùng nghiệp vụ mà Kafka không làm được, Spark duy trì hai loại state song song trong State Store: sổ các event_id đã thấy và giá trị tổng hợp hiện tại. Khi một sự kiện bị gửi lại với cùng event_id, Spark nhận ra và giữ nguyên tổng thay vì cộng đúp. Tuy nhiên, bộ nhớ không vô hạn nên ta cần cơ chế Watermark ở slide sau để dọn state cũ.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 15: PHẦN 3 — SPARK (3/4) WATERMARK & DỮ LIỆU ĐẾN MUỘN
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (3/4): Xử lý dữ liệu đến muộn bằng Watermark">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> XỬ LÝ SỰ KIỆN ĐẾN MUỘN BẰNG WATERMARK
+        </h2>
+
+        <div class="slide-body">
+          <!-- Timeline SVG -->
+          <svg viewBox="0 0 1144 215" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Trục thời gian Watermark W = Tmax - L nhận đơn trễ trong ngưỡng và lọc đơn quá ngưỡng">
+            <defs>
+              <marker id="arr-wm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <!-- Formula header -->
+            <rect x="0" y="4" width="320" height="36" fill="#F4F5F7" />
+            <text x="160" y="27" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="14" font-weight="600" fill="#111111">Watermark: W = T_max - L</text>
+            <text x="346" y="27" font-family="Inter, sans-serif" font-size="13.5" fill="#525866">Ví dụ minh hoạ ngưỡng trễ cho phép <tspan font-weight="700" fill="#111111">L = 10 phút</tspan></text>
+
+            <!-- Main time axis -->
+            <line x1="40" y1="126" x2="1104" y2="126" stroke="#111111" stroke-width="2" marker-end="url(#arr-wm)" />
+
+            <!-- Window highlight [20:00, 20:05) -->
+            <rect x="178" y="96" width="194" height="30" fill="#0018A8" fill-opacity="0.12" stroke="#0018A8" stroke-width="1.5" />
+            <text x="275" y="116" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#0018A8">Flash Sale [20:00, 20:05)</text>
+
+            <!-- Ticks -->
+            <g stroke="#111111" stroke-width="1.5">
+              <line x1="110" y1="118" x2="110" y2="134" />
+              <line x1="178" y1="118" x2="178" y2="134" />
+              <line x1="372" y1="118" x2="372" y2="134" />
+              <line x1="510" y1="118" x2="510" y2="134" />
+              <line x1="650" y1="118" x2="650" y2="134" />
+              <line x1="940" y1="118" x2="940" y2="134" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="12" fill="#525866" text-anchor="middle">
+              <text x="110" y="154">19:57</text>
+              <text x="178" y="154">20:00</text>
+              <text x="372" y="154">20:05</text>
+              <text x="510" y="154">20:07</text>
+              <text x="650" y="154">20:10</text>
+              <text x="940" y="154">20:20</text>
+            </g>
+
+            <!-- Accepted late event (arrives at 20:07, W=19:57) -->
+            <circle cx="510" cy="126" r="6" fill="#0018A8" />
+            <line x1="510" y1="120" x2="510" y2="74" stroke="#0018A8" stroke-width="1.5" stroke-dasharray="3 3" />
+            <text x="510" y="66" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#0018A8">Xác nhận trễ lúc 20:07 (W = 19:57) &rarr; ĐƯỢC NHẬN</text>
+            <path d="M510 166 Q 395 204 290 132" fill="none" stroke="#0018A8" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-wm)" />
+            <text x="405" y="198" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">Cộng đúng vào GMV khung Flash Sale [20:00, 20:05)</text>
+
+            <!-- Dropped too-late event (arrives at 20:20, W=20:10) -->
+            <circle cx="940" cy="126" r="6" fill="#C62828" />
+            <line x1="940" y1="120" x2="940" y2="74" stroke="#C62828" stroke-width="1.5" stroke-dasharray="3 3" />
+            <text x="940" y="66" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#C62828">Trễ đến 20:20 (W = 20:10) &rarr; BỊ LỌC</text>
+            <text x="940" y="180" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#C62828">Quá ngưỡng L &rarr; đối soát doanh thu cuối ngày</text>
+          </svg>
+
+          <table class="hairline-table" style="margin-top: 22px;">
+            <thead>
+              <tr>
+                <th style="width: 18%;">Output Mode</th>
+                <th style="width: 40%;">Thời điểm xuất kết quả</th>
+                <th style="width: 18%;">Dọn State</th>
+                <th style="width: 24%;">Phù hợp trong bài toán</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Update</strong></td>
+                <td>Xuất ngay mỗi khi cửa sổ có thay đổi</td>
+                <td><strong>Có</strong></td>
+                <td>Dashboard cập nhật tạm thời</td>
+              </tr>
+              <tr>
+                <td><strong>Append</strong></td>
+                <td>Chỉ xuất một lần sau khi cửa sổ qua Watermark</td>
+                <td><strong>Có</strong></td>
+                <td>Chốt báo cáo cuối cửa sổ</td>
+              </tr>
+              <tr>
+                <td><strong>Complete</strong></td>
+                <td>Xuất lại toàn bộ bảng sau mỗi micro-batch</td>
+                <td>Không</td>
+                <td>Không phù hợp luồng vô hạn</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">15</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Watermark cho phép Spark vừa nhận đơn hàng đến muộn theo event time, vừa có mốc thời gian để giải phóng bộ nhớ state. Nếu ngưỡng trễ L là 10 phút, sự kiện thuộc cửa sổ 10:00–10:05 nhưng 10:07 mới đến vẫn được cập nhật đúng chỗ; còn 10:20 mới đến sẽ bị lọc để tránh giữ state vô hạn và chuyển sang đối soát ngoài luồng.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 16: PHẦN 3 — SPARK (4/4) CHECKPOINT & GIỚI HẠN SINK
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (4/4): Phục hồi bằng Checkpoint &amp; giới hạn Sink">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> PHỤC HỒI BẰNG CHECKPOINT VÀ GIỚI HẠN TẠI SINK
+        </h2>
+
+        <div class="slide-body">
+          <div class="panel-label">Điểm sự cố nguy hiểm nhất trong vòng đời Micro-batch</div>
+          <svg viewBox="0 0 1144 134" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Lỗi xảy ra giữa bước Sink ghi thành công và Ghi commit log">
+            <defs>
+              <marker id="arr-cp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+              <marker id="arr-cp-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#C62828" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="24" width="236" height="86" fill="#F4F5F7" />
+            <text x="118" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">1. Ghi offset log</text>
+            <text x="118" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Chốt dải offset của batch</text>
+
+            <line x1="236" y1="67" x2="294" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
+
+            <rect x="296" y="24" width="214" height="86" fill="#F4F5F7" />
+            <text x="403" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">2. Chạy batch</text>
+            <text x="403" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Tính toán &amp; cập nhật state</text>
+
+            <line x1="510" y1="67" x2="568" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
+
+            <rect x="570" y="24" width="236" height="86" fill="#F4F5F7" />
+            <text x="688" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">3. Sink ghi GMV thành công</text>
+            <text x="688" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Đã ghi lô Flash Sale [20:00, 20:05)</text>
+
+            <!-- Failure gap -->
+            <line x1="806" y1="67" x2="906" y2="67" stroke="#C62828" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arr-cp-red)" />
+            <text x="856" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#C62828">SẬP TẠI ĐÂY</text>
+            <text x="856" y="92" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Replay batch</text>
+
+            <rect x="908" y="24" width="236" height="86" fill="#FFFFFF" stroke="#C62828" stroke-width="1.5" stroke-dasharray="5 3" />
+            <text x="1026" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#C62828">4. Ghi commit log</text>
+            <text x="1026" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Chưa kịp ghi nhận hoàn tất</text>
+          </svg>
+
+          <div class="split-2">
+            <div class="split-2-col">
+              <div class="split-2-head">Phục hồi nội bộ của Spark</div>
+              <ul class="clean-list">
+                <li>Thấy có <span class="mono">offset log</span> nhưng chưa có <span class="mono">commit log</span> &rarr; Spark tự đọc lại đúng dải offset với phiên bản state cũ.</li>
+                <li>Bật <span class="mono">failOnDataLoss</span> để dừng ngay nếu Kafka đã xóa mất segment cần đọc.</li>
+              </ul>
+            </div>
+            <div class="split-2-col">
+              <div class="split-2-head is-warn">Lỗ hổng Spark không giải quyết &rarr; Chuyển Sink</div>
+              <ul class="clean-list">
+                <li><strong>Không rollback được sink ngoài:</strong> <span class="mono">foreachBatch</span> mặc định là <em>at-least-once</em> và sẽ gọi lại batch đã ghi.</li>
+                <li>Nếu sink ghi kiểu cộng dồn hoặc ghi phân tán không nguyên tử sẽ <strong>cộng đúp doanh thu</strong>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">16</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Checkpoint giúp Spark tự phục hồi phép tính bên trong rất tốt: nếu sập giữa bước 3 và bước 4, khi bật lại Spark thấy chưa có commit log nên chạy lại đúng batch đó. Nhưng đây chính là lỗ hổng cuối cùng: Spark không rollback được dữ liệu đã ghi vào PostgreSQL. Nếu PostgreSQL không có cơ chế chống ghi lặp, doanh thu sẽ bị tính hai lần.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 17: PHẦN 3 — GHÉP TOÀN TUYẾN & LUỒNG TRẠNG THÁI
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Ghép toàn tuyến &amp; luồng trạng thái hiển thị">
+        <h2 class="slide-title">
+          GHÉP TOÀN TUYẾN VÀ LUỒNG TRẠNG THÁI HIỂN THỊ
+        </h2>
+
+        <div class="slide-body">
+          <!-- State transition SVG -->
+          <div class="panel-label">Vòng đời trạng thái doanh thu khung Flash Sale <span class="mono">[20:00, 20:05)</span> trên Dashboard</div>
+          <svg viewBox="0 0 1144 128" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chuyển trạng thái PROVISIONAL sang FINAL sau Watermark và Sink COMMIT">
+            <defs>
+              <marker id="arr-st" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="18" width="242" height="84" fill="#F4F5F7" />
+            <text x="121" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Sự kiện đến trong cửa sổ</text>
+            <text x="121" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Cập nhật liên tục theo micro-batch</text>
+
+            <line x1="242" y1="60" x2="296" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-st)" />
+
+            <rect x="298" y="18" width="250" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="298" y="18" width="250" height="26" fill="#0018A8" />
+            <text x="423" y="36" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#FFFFFF">PROVISIONAL</text>
+            <text x="423" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Số liệu tạm thời</text>
+            <text x="423" y="89" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Còn tiếp nhận đơn đến muộn</text>
+
+            <line x1="548" y1="60" x2="684" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-st)" />
+            <text x="616" y="45" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#525866">Qua Watermark</text>
+            <text x="616" y="80" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#525866">&amp; Sink COMMIT</text>
+
+            <rect x="686" y="18" width="250" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="686" y="18" width="250" height="26" fill="#0018A8" />
+            <text x="811" y="36" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#FFFFFF">FINAL</text>
+            <text x="811" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Số liệu đã chốt</text>
+            <text x="811" y="89" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Đóng cửa sổ, giải phóng state</text>
+
+            <line x1="936" y1="60" x2="982" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-st)" />
+
+            <rect x="984" y="18" width="160" height="84" fill="#F4F5F7" />
+            <text x="1064" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Dashboard</text>
+            <text x="1064" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Đọc bản công bố</text>
+          </svg>
+
+          <!-- 4-layer config table -->
+          <table class="hairline-table" style="margin-top: 24px;">
+            <thead>
+              <tr>
+                <th style="width: 20%;">Thành phần</th>
+                <th style="width: 48%;">Cấu hình cốt lõi áp dụng</th>
+                <th style="width: 32%;">Cam kết đóng góp</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Nguồn phát</strong></td>
+                <td>Giữ bản chưa ACK, gửi lại giữ nguyên <span class="mono">event_id</span> và nội dung</td>
+                <td>Không mất dữ liệu trước Kafka</td>
+              </tr>
+              <tr>
+                <td><strong>Kafka</strong></td>
+                <td><span class="mono">RF=3, minISR=2, acks=all, idempotence=true</span>, tắt unclean</td>
+                <td>Log bền, đọc lại được (replay)</td>
+              </tr>
+              <tr>
+                <td><strong>Spark</strong></td>
+                <td>1 truy vấn <span class="mono">flatMapGroupsWithState</span>, Watermark, Checkpoint bền</td>
+                <td>Khử trùng, xử lý trễ, phục hồi state</td>
+              </tr>
+              <tr>
+                <td><strong>PostgreSQL</strong></td>
+                <td>Ghi đè giá trị tuyệt đối qua vùng tạm + <span class="mono">COMMIT</span> nguyên tử</td>
+                <td>Không ghi lặp, không thấy nửa batch</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">17</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Khi ghép cả 4 lớp thành một đường ống, người vận hành dashboard sẽ luôn phân biệt được rõ hai trạng thái: PROVISIONAL là số liệu cập nhật tạm thời khi cửa sổ vẫn đang mở, và FINAL là số liệu đã chốt sau khi vượt qua Watermark và được PostgreSQL commit nguyên tử.
+        </aside>
+      </section>
+

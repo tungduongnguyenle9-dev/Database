@@ -1,0 +1,347 @@
+      <!-- ========================================================
+           SLIDE 18: PHẦN 3 — SINK (1/2) GHI TUYỆT ĐỐI & 4 BẢNG
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Sink (1/2): Ghi giá trị tuyệt đối &amp; cấu trúc 4 bảng">
+        <h2 class="slide-title">
+          <span class="t-primary">SINK:</span> GHI GIÁ TRỊ TUYỆT ĐỐI VÀ CẤU TRÚC BỐN BẢNG
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-visual-left">
+            <!-- Left: Delta (+) vs Absolute (=) visual comparison -->
+            <div>
+              <div class="panel-label">Vì sao phải ghi đè giá trị tuyệt đối thay vì cộng dồn?</div>
+              <svg viewBox="0 0 430 296" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="So sánh ghi cộng dồn bị sai khi replay với ghi đè giá trị tuyệt đối luôn đúng">
+                <!-- Bad: Delta (+) -->
+                <rect x="0" y="10" width="430" height="126" fill="#F5E6E6" />
+                <text x="20" y="38" font-family="Inter, sans-serif" font-size="13.5" font-weight="700" fill="#C62828">GHI CỘNG DỒN (DELTA +) — PHỒNG GMV KHI REPLAY</text>
+                <text x="20" y="68" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#111111">Batch 2 (lần 1):  GMV = $200 + $499 = $699</text>
+                <text x="20" y="94" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#C62828">Batch 2 (replay): GMV = $699 + $499 = $1,198</text>
+                <text x="20" y="120" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Chạy lại batch làm phồng doanh thu nhóm electronics.</text>
+
+                <!-- Good: Absolute (=) -->
+                <rect x="0" y="158" width="430" height="126" fill="#F4F5F7" />
+                <text x="20" y="186" font-family="Inter, sans-serif" font-size="13.5" font-weight="700" fill="#0018A8">GHI ĐÈ TUYỆT ĐỐI (SNAPSHOT =) — IDEMPOTENT</text>
+                <text x="20" y="216" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#111111">Batch 2 (lần 1):  GMV[20:00, elec] &larr; $699</text>
+                <text x="20" y="242" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#0018A8">Batch 2 (replay): GMV[20:00, elec] &larr; $699</text>
+                <text x="20" y="268" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Thay thế toàn bộ trạng thái mới của cửa sổ (window, category).</text>
+              </svg>
+            </div>
+
+            <!-- Right: 4 PostgreSQL tables -->
+            <div>
+              <div class="panel-label">Cấu trúc 4 bảng quản lý tại PostgreSQL</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 30%;">Bảng</th>
+                    <th style="width: 24%;">Khóa chính</th>
+                    <th style="width: 46%;">Vai trò</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="mono"><strong>result</strong></span></td>
+                    <td><span class="mono">(G, K)</span></td>
+                    <td>Bảng chính thức hiển thị ra dashboard</td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono"><strong>stage</strong></span></td>
+                    <td><span class="mono">(G, b, K)</span></td>
+                    <td>Vùng ghi tạm song song, chưa hiển thị</td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono"><strong>batch_control</strong></span></td>
+                    <td><span class="mono">(G, b)</span></td>
+                    <td>Sổ theo dõi trạng thái <span class="mono">STAGING / DONE</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono"><strong>registry</strong></span></td>
+                    <td><span class="mono">G</span></td>
+                    <td>Quản lý thế hệ hiển thị hiện hành</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div style="margin-top: 14px; font-size: 13px; color: var(--text-muted);">
+                Ký hiệu: <span class="mono">G</span> thế hệ (generation) &middot; <span class="mono">b</span> batchId &middot; <span class="mono">K</span> khóa thống kê (cửa sổ, danh mục).
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">18</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Nguyên lý đầu tiên để vá lỗ hổng tại Sink là tuyệt đối không ghi kiểu cộng dồn (+), mà luôn ghi đè giá trị tuyệt đối (snapshot) của cả cửa sổ K. Đi kèm với đó là cấu trúc 4 bảng tại PostgreSQL tách bạch rõ vùng ghi tạm (stage), sổ kiểm soát batch (batch_control) và bảng công bố chính thức (result).
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 19: PHẦN 3 — SINK (2/2) CÔNG BỐ NGUYÊN TỬ
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Sink (2/2): Quy trình công bố nguyên tử chống ghi lặp">
+        <h2 class="slide-title">
+          <span class="t-primary">SINK:</span> QUY TRÌNH CÔNG BỐ NGUYÊN TỬ CHỐNG GHI LẶP
+        </h2>
+
+        <div class="slide-body">
+          <div class="panel-label">Quy trình 4 bước trong <span class="mono">foreachBatch(df, batchId)</span></div>
+          <svg viewBox="0 0 1144 150" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="4 bước công bố nguyên tử: Đếm M hàng, Tra batch_control, Ghi stage, Giao dịch COMMIT">
+            <defs>
+              <marker id="arr-p4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <!-- Step 1 -->
+            <rect x="0" y="16" width="248" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="0" y="16" width="248" height="28" fill="#0018A8" />
+            <text x="124" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 1</text>
+            <text x="124" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Tiêu thụ hết batch</text>
+            <text x="124" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Dựng đủ state &amp; đếm số hàng M</text>
+
+            <line x1="248" y1="73" x2="296" y2="73" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-p4)" />
+
+            <!-- Step 2 -->
+            <rect x="298" y="16" width="248" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="298" y="16" width="248" height="28" fill="#0018A8" />
+            <text x="422" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 2</text>
+            <text x="422" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Tra batch_control</text>
+            <text x="422" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Nếu (G, b) đã DONE &rarr; bỏ ghi</text>
+
+            <line x1="546" y1="73" x2="594" y2="73" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-p4)" />
+
+            <!-- Step 3 -->
+            <rect x="596" y="16" width="248" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="596" y="16" width="248" height="28" fill="#0018A8" />
+            <text x="720" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 3</text>
+            <text x="720" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Ghi song song vào stage</text>
+            <text x="720" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Task retry chỉ nhận khóa giống hệt</text>
+
+            <line x1="844" y1="73" x2="892" y2="73" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-p4)" />
+
+            <!-- Step 4 -->
+            <rect x="894" y="16" width="250" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="894" y="16" width="250" height="28" fill="#0018A8" />
+            <text x="1019" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 4 · GIAO DỊCH ACID</text>
+            <text x="1019" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Công bố nguyên tử</text>
+            <text x="1019" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">Đủ M hàng &rarr; result + DONE + COMMIT</text>
+          </svg>
+
+          <div class="split-2">
+            <div class="split-2-col">
+              <div class="split-2-head">Khi sự cố xảy ra TRƯỚC lúc COMMIT</div>
+              <ul class="clean-list">
+                <li>Giao dịch tự động <strong>rollback</strong>; dữ liệu dở dang chỉ nằm ở <span class="mono">stage</span>.</li>
+                <li>Dashboard không bao giờ hiện nửa danh mục (ví dụ <span class="mono">electronics</span> đã lên còn <span class="mono">apparel</span> chưa).</li>
+              </ul>
+            </div>
+            <div class="split-2-col">
+              <div class="split-2-head">Khi sập SAU COMMIT, TRƯỚC commit log</div>
+              <ul class="clean-list">
+                <li>Spark replay lô Flash Sale để dựng lại state, rồi tra <span class="mono">batch_control</span> thấy đã <span class="mono">DONE</span>.</li>
+                <li>Hệ thống bỏ qua bước ghi &rarr; <strong>GMV và số đơn giữ nguyên chính xác ($699)</strong>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">19</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Đây là quy trình 4 bước khép kín lỗ hổng cuối cùng: các task của Spark chỉ ghi song song vào vùng tạm stage, sau khi đủ M hàng mới chạy đúng một giao dịch ACID duy nhất chuyển sang bảng result, đánh dấu DONE và COMMIT. Nhờ vậy dù lỗi trước hay sau COMMIT, dashboard vẫn luôn nhất quán và không bao giờ cộng lặp.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 20: PHẦN 4 — CẦU NỐI LIVE DEMO (DATASET REES46)
+           ======================================================== -->
+      <section class="slide" data-title="Phần 4 — Kịch bản Live Demo trên tập dữ liệu thật REES46">
+        <h2 class="slide-title">
+          KỊCH BẢN LIVE DEMO TRÊN TẬP DỮ LIỆU THẬT REES46
+        </h2>
+
+        <div class="slide-body">
+          <div class="stat-strip-3">
+            <div class="stat-box">
+              <div class="stat-val">42 TRIỆU</div>
+              <div class="stat-lbl">Sự kiện / tháng (~5.6 GB) từ sàn TMĐT đa danh mục</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val">95% · 3% · 2%</div>
+              <div class="stat-lbl">Tỷ lệ thực tế <span class="mono">view · cart · purchase</span> kèm <span class="mono">price</span></div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val">DOCKER STACK</div>
+              <div class="stat-lbl">Kafka + Spark Structured Streaming + PostgreSQL + Dashboard</div>
+            </div>
+          </div>
+
+          <div class="num-cols-3">
+            <div class="num-col">
+              <div class="num-col-num">1</div>
+              <div class="num-col-head">Tiêm 5% sự kiện trùng</div>
+              <div class="num-col-body">
+                Producer cố tình gửi lặp bản ghi giữ nguyên <span class="mono">event_id</span> &mdash; kiểm chứng <strong>GMV không bị cộng đúp</strong>.
+              </div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">2</div>
+              <div class="num-col-head">Tiêm sự kiện đến muộn</div>
+              <div class="num-col-body">
+                Trì hoãn đơn trong và ngoài ngưỡng Watermark &mdash; kiểm chứng <strong>xếp đúng cửa sổ</strong> và lọc đơn quá hạn.
+              </div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">3</div>
+              <div class="num-col-head">Tắt đột ngột Spark</div>
+              <div class="num-col-body">
+                Dừng tiến trình giữa chừng rồi khởi động lại từ Checkpoint &mdash; kiểm chứng <strong>khớp 100% đối chiếu gốc</strong>.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn dữ liệu: REES46 eCommerce Behavior Data from Multi Category Store (Kaggle)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">20</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Bây giờ nhóm xin phép chuyển sang màn hình Live Demo trực tiếp trên lát cắt dữ liệu thật của REES46 chạy bằng Docker (Kafka + Spark + PostgreSQL). Nhóm sẽ lần lượt chạy 3 kịch bản tiêm lỗi: gửi trùng 5% sự kiện, trì hoãn sự kiện đến muộn, và tắt đột ngột Spark giữa chừng để đối chiếu kết quả cuối trên dashboard với ground truth.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 21: PHẦN 4 — ĐÁNH ĐỔI THIẾT KẾ & NGHIỆM THU 5 TIÊU CHÍ
+           ======================================================== -->
+      <section class="slide" data-title="Phần 4 — Đánh đổi thiết kế &amp; Nghiệm thu 5 tiêu chí">
+        <h2 class="slide-title">
+          ĐÁNH ĐỔI THIẾT KẾ VÀ NGHIỆM THU NĂM TIÊU CHÍ ĐỘ TIN CẬY
+        </h2>
+
+        <div class="slide-body">
+          <div class="eval-split">
+            <!-- Left: Design Trade-offs -->
+            <div>
+              <div class="panel-label">Đánh đổi khi chọn ngưỡng trễ Watermark (&Delta;)</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 34%;">Khía cạnh</th>
+                    <th style="width: 33%;">&Delta; lớn (chờ lâu)</th>
+                    <th style="width: 33%;">&Delta; nhỏ (chốt sớm)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Đơn đến muộn</strong></td>
+                    <td>Nhận nhiều hơn</td>
+                    <td>Bỏ qua nhiều hơn</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Bộ nhớ State</strong></td>
+                    <td>Tốn RAM hơn</td>
+                    <td>Nhẹ RAM hơn</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Chốt FINAL</strong></td>
+                    <td>Chốt chậm hơn</td>
+                    <td>Chốt nhanh hơn</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Đối soát bù</strong></td>
+                    <td>Ít cần bù sau</td>
+                    <td>Phải bù nhiều hơn</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <ul class="clean-list" style="margin-top: 20px;">
+                <li><strong>Kafka (<span class="mono">acks=all</span>):</strong> an toàn cao hơn nhưng tăng độ trễ xác nhận ghi.</li>
+                <li><strong>Sink (<span class="mono">stage &rarr; COMMIT</span>):</strong> tăng lượt ghi I/O để đổi lấy công bố nguyên tử.</li>
+              </ul>
+            </div>
+
+            <!-- Right: Verification of the 5 Criteria from Slide 7 -->
+            <div>
+              <div class="panel-label">Nghiệm thu 5 tiêu chí độ tin cậy (từ Slide 7)</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 24%;">Tiêu chí</th>
+                    <th style="width: 60%;">Cơ chế bảo đảm trong kiến trúc</th>
+                    <th style="width: 16%;">Kết quả</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. Đầy đủ</strong></td>
+                    <td>Nguồn giữ bản chưa ACK + Kafka <span class="mono">RF=3, ISR/ELR</span> &amp; replay</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. Chống trùng</strong></td>
+                    <td>Idempotence + State <span class="mono">event_id</span> + Ghi đè tuyệt đối &amp; Ledger</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. Phục hồi</strong></td>
+                    <td>Spark Checkpoint + <span class="mono">stage</span> &amp; giao dịch <span class="mono">COMMIT</span> nguyên tử</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>4. Chịu trễ</strong></td>
+                    <td>Watermark theo <em>event time</em> + đối soát phần quá ngưỡng</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>5. Kịp thời</strong></td>
+                    <td>Micro-batch cập nhật liên tục, tách rõ <span class="mono">PROVISIONAL / FINAL</span></td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">21</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Sau phần Live Demo, nhóm tổng kết lại hai điểm quan trọng: thứ nhất là các đánh đổi thiết kế không thể tránh khỏi giữa độ chính xác, tài nguyên RAM và độ trễ; thứ hai là bảng đối chiếu nghiệm thu đủ cả 5 tiêu chí độ tin cậy đã đặt ra ở Slide 7 — chứng minh rằng độ tin cậy toàn tuyến chỉ đạt được khi cả ba mắt xích Kafka, Spark và Sink cùng phối hợp.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 22: CẢM ƠN & Q&A (ULTRA-MINIMALIST ENDING)
+           ======================================================== -->
+      <section class="slide slide-closing" data-title="Cảm ơn &amp; Q&amp;A">
+        <div class="closing-mark"></div>
+        <h2 class="closing-title">Cảm ơn thầy cô và các bạn<br />đã lắng nghe</h2>
+        <div class="closing-sub">Nhóm 19 &middot; Trường Đại học Khoa học Tự nhiên, ĐHQGHN</div>
+        <div class="closing-qa">Q &amp; A</div>
+
+        <aside class="notes">
+          Phần trình bày của Nhóm 19 xin được kết thúc tại đây. Rất mong nhận được câu hỏi và góp ý từ thầy cô và các bạn.
+        </aside>
+      </section>
+
