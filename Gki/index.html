@@ -2205,7 +2205,7 @@
                 <rect x="236" y="18" width="174" height="26" fill="#0018A8" />
                 <text x="323" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 2</text>
                 <text x="323" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Kiểm tra &amp; Tính</text>
-                <text x="323" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">lọc, khử trùng, gom nhóm</text>
+                <text x="323" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">lọc, khử trùng, tính GMV</text>
 
                 <!-- 3 -->
                 <rect x="236" y="176" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
@@ -2264,8 +2264,8 @@
               </table>
 
               <ul class="clean-list" style="margin-top: 22px;">
-                <li><strong>Tách biệt định danh:</strong> <span class="mono">(topic, partition, offset)</span> chỉ là vị trí log; <span class="mono">event_id</span> mới định danh giao dịch duy nhất.</li>
-                <li><strong>Tự quản lý tiến độ:</strong> Spark lưu offset vào Checkpoint riêng, không phụ thuộc offset commit của Kafka.</li>
+                <li><strong>Tách biệt định danh:</strong> <span class="mono">(topic, partition, offset)</span> chỉ là vị trí log; <span class="mono"><strong>event_id</strong></span> mới định danh giao dịch duy nhất.</li>
+                <li><strong>Tự quản lý tiến độ:</strong> Spark lưu offset vào <strong>Checkpoint riêng</strong>, không phụ thuộc offset commit của Kafka.</li>
               </ul>
             </div>
           </div>
@@ -2305,45 +2305,45 @@
                 </defs>
 
                 <!-- Incoming events -->
-                <rect x="0" y="24" width="148" height="248" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
-                <text x="74" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">SỰ KIỆN TMĐT</text>
-                <rect x="12" y="70" width="124" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
-                <text x="74" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">view / cart</text>
-                <rect x="12" y="116" width="124" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
-                <text x="74" y="138" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_42 · $499</text>
-                <rect x="12" y="162" width="124" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
-                <text x="74" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_43 · $200</text>
-                <rect x="12" y="208" width="124" height="36" fill="#F5E6E6" stroke="#C62828" stroke-width="1" />
-                <text x="74" y="230" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#C62828">ev_42 (gửi lặp)</text>
+                <rect x="0" y="24" width="142" height="248" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
+                <text x="71" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">SỰ KIỆN TMĐT</text>
+                <rect x="12" y="70" width="118" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="71" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">view / cart</text>
+                <rect x="12" y="116" width="118" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="71" y="138" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_42 · $499</text>
+                <rect x="12" y="162" width="118" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="71" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_43 · $200</text>
+                <rect x="12" y="208" width="118" height="36" fill="#F5E6E6" stroke="#C62828" stroke-width="1" />
+                <text x="71" y="230" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#C62828">ev_42 (lặp)</text>
 
                 <!-- Arrow to State Store -->
-                <line x1="148" y1="148" x2="188" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
+                <line x1="142" y1="148" x2="174" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
 
                 <!-- State Store -->
-                <rect x="190" y="24" width="182" height="248" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
-                <rect x="190" y="24" width="182" height="30" fill="#0018A8" />
-                <text x="281" y="44" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">SPARK STATE STORE</text>
+                <rect x="176" y="24" width="206" height="248" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="176" y="24" width="206" height="30" fill="#0018A8" />
+                <text x="279" y="44" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">SPARK STATE STORE</text>
 
-                <rect x="204" y="70" width="154" height="76" fill="#F4F5F7" />
-                <text x="281" y="93" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">1. Sổ định danh</text>
-                <text x="281" y="114" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#525866">{ev_42, ev_43}</text>
-                <text x="281" y="134" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Chặn ev_42 lặp</text>
+                <rect x="188" y="70" width="182" height="76" fill="#F4F5F7" />
+                <text x="279" y="93" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#111111">1. Sổ định danh</text>
+                <text x="279" y="114" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#525866">{ev_42, ev_43}</text>
+                <text x="279" y="134" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Chặn ev_42 gửi lặp</text>
 
-                <rect x="204" y="160" width="154" height="96" fill="#F4F5F7" />
-                <text x="281" y="182" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">2. Tổng hợp (electronics)</text>
-                <text x="281" y="204" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">Orders = 2</text>
-                <text x="281" y="224" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">GMV = $699</text>
-                <text x="281" y="244" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#525866">Funnel: view&rarr;buy</text>
+                <rect x="188" y="160" width="182" height="96" fill="#F4F5F7" />
+                <text x="279" y="182" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.8" font-weight="700" fill="#111111">2. Tổng hợp (electronics)</text>
+                <text x="279" y="204" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">Orders = 2</text>
+                <text x="279" y="224" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">GMV = $699</text>
+                <text x="279" y="244" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#525866">Funnel: view&rarr;purchase</text>
 
                 <!-- Arrow to Output -->
-                <line x1="372" y1="148" x2="408" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
+                <line x1="382" y1="148" x2="412" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
 
                 <!-- Output -->
-                <rect x="410" y="92" width="98" height="112" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
-                <text x="459" y="124" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#111111">Snapshot</text>
-                <text x="459" y="150" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">N = 2</text>
-                <text x="459" y="172" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">GMV $699</text>
-                <text x="459" y="192" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#525866">không đúp</text>
+                <rect x="414" y="92" width="96" height="112" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
+                <text x="462" y="124" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#111111">Snapshot</text>
+                <text x="462" y="150" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">N = 2</text>
+                <text x="462" y="172" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">GMV $699</text>
+                <text x="462" y="192" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#525866">không đúp</text>
               </svg>
             </div>
 
@@ -2357,7 +2357,7 @@
                 </div>
                 <div>
                   <div class="icon-row-title">Khử trùng theo <span class="mono">event_id</span></div>
-                  <div class="icon-row-desc">Dùng <span class="mono">flatMapGroupsWithState</span> hoặc <span class="mono">dropDuplicatesWithinWatermark</span> để bỏ qua bản gửi lại giống nội dung.</div>
+                  <div class="icon-row-desc">Dùng <span class="mono">flatMapGroupsWithState</span> hoặc <span class="mono">dropDuplicatesWithinWatermark</span> để <strong>bỏ qua bản gửi lặp</strong> cùng nội dung.</div>
                 </div>
               </div>
 
@@ -2369,7 +2369,7 @@
                 </div>
                 <div>
                   <div class="icon-row-title">Tổng hợp theo khóa cửa sổ</div>
-                  <div class="icon-row-desc">Gom nhóm theo <span class="mono">(window, category)</span> để cập nhật đồng thời số lượt mua, GMV và phễu chuyển đổi.</div>
+                  <div class="icon-row-desc">Gom nhóm theo <span class="mono">(window, category)</span> để cập nhật đồng thời <strong>số đơn, GMV và phễu chuyển đổi</strong>.</div>
                 </div>
               </div>
 
@@ -2501,7 +2501,7 @@
         </div>
 
         <aside class="notes">
-          Watermark cho phép Spark vừa nhận đơn hàng đến muộn theo event time, vừa có mốc thời gian để giải phóng bộ nhớ state. Nếu ngưỡng trễ L là 10 phút, sự kiện thuộc cửa sổ 10:00–10:05 nhưng 10:07 mới đến vẫn được cập nhật đúng chỗ; còn 10:20 mới đến sẽ bị lọc để tránh giữ state vô hạn và chuyển sang đối soát ngoài luồng.
+          Watermark cho phép Spark vừa nhận đơn hàng đến muộn theo event time, vừa có mốc thời gian để giải phóng bộ nhớ state. Với ngưỡng trễ L là 10 phút, sự kiện thuộc khung Flash Sale 20:00–20:05 nhưng 20:07 mới đến (W = 19:57) vẫn được cộng đúng chỗ; còn 20:20 mới đến (W = 20:10) sẽ bị lọc để tránh giữ state vô hạn và chuyển sang đối soát doanh thu cuối ngày.
         </aside>
       </section>
 
@@ -2525,38 +2525,38 @@
               </marker>
             </defs>
 
-            <rect x="0" y="24" width="236" height="86" fill="#F4F5F7" />
-            <text x="118" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">1. Ghi offset log</text>
-            <text x="118" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Chốt dải offset của batch</text>
+            <rect x="0" y="24" width="218" height="86" fill="#F4F5F7" />
+            <text x="109" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">1. Ghi offset log</text>
+            <text x="109" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Chốt dải offset của batch</text>
 
-            <line x1="236" y1="67" x2="294" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
+            <line x1="218" y1="67" x2="266" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
 
-            <rect x="296" y="24" width="214" height="86" fill="#F4F5F7" />
-            <text x="403" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">2. Chạy batch</text>
-            <text x="403" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Tính toán &amp; cập nhật state</text>
+            <rect x="268" y="24" width="218" height="86" fill="#F4F5F7" />
+            <text x="377" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">2. Chạy batch</text>
+            <text x="377" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Tính toán &amp; cập nhật state</text>
 
-            <line x1="510" y1="67" x2="568" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
+            <line x1="486" y1="67" x2="534" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
 
-            <rect x="570" y="24" width="236" height="86" fill="#F4F5F7" />
-            <text x="688" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">3. Sink ghi GMV thành công</text>
-            <text x="688" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Đã ghi lô Flash Sale [20:00, 20:05)</text>
+            <rect x="536" y="24" width="268" height="86" fill="#F4F5F7" />
+            <text x="670" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">3. Sink ghi GMV thành công</text>
+            <text x="670" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Ghi lô Flash Sale [20:00, 20:05)</text>
 
             <!-- Failure gap -->
-            <line x1="806" y1="67" x2="906" y2="67" stroke="#C62828" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arr-cp-red)" />
-            <text x="856" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#C62828">SẬP TẠI ĐÂY</text>
-            <text x="856" y="92" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Replay batch</text>
+            <line x1="804" y1="67" x2="924" y2="67" stroke="#C62828" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arr-cp-red)" />
+            <text x="864" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#C62828">SẬP TẠI ĐÂY</text>
+            <text x="864" y="92" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Replay batch</text>
 
-            <rect x="908" y="24" width="236" height="86" fill="#FFFFFF" stroke="#C62828" stroke-width="1.5" stroke-dasharray="5 3" />
-            <text x="1026" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#C62828">4. Ghi commit log</text>
-            <text x="1026" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Chưa kịp ghi nhận hoàn tất</text>
+            <rect x="926" y="24" width="218" height="86" fill="#FFFFFF" stroke="#C62828" stroke-width="1.5" stroke-dasharray="5 3" />
+            <text x="1035" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#C62828">4. Ghi commit log</text>
+            <text x="1035" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Chưa kịp ghi hoàn tất</text>
           </svg>
 
           <div class="split-2">
             <div class="split-2-col">
               <div class="split-2-head">Phục hồi nội bộ của Spark</div>
               <ul class="clean-list">
-                <li>Thấy có <span class="mono">offset log</span> nhưng chưa có <span class="mono">commit log</span> &rarr; Spark tự đọc lại đúng dải offset với phiên bản state cũ.</li>
-                <li>Bật <span class="mono">failOnDataLoss</span> để dừng ngay nếu Kafka đã xóa mất segment cần đọc.</li>
+                <li>Thấy có <span class="mono">offset log</span> nhưng chưa có <span class="mono">commit log</span> &rarr; Spark <strong>tự đọc lại đúng dải offset</strong> với phiên bản state cũ.</li>
+                <li>Bật <span class="mono">failOnDataLoss</span> để <strong>dừng ngay</strong> nếu Kafka đã xóa mất segment cần đọc.</li>
               </ul>
             </div>
             <div class="split-2-col">
