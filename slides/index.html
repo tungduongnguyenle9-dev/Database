@@ -2146,7 +2146,7 @@
               <div class="split-2-head is-warn">Lỗ hổng Kafka không giải quyết &rarr; Chuyển Spark</div>
               <ul class="clean-list">
                 <li><strong>Webhook gửi lại cùng <span class="mono">event_id</span>:</strong> tạo phiên gửi mới nên Kafka vẫn append &rarr; <strong>nguy cơ cộng đúp GMV</strong>.</li>
-                <li><strong>Không commit thay PostgreSQL:</strong> Transaction Kafka không kiểm soát được bảng doanh thu ngoài.</li>
+                <li><strong>Không kiểm soát được đầu ra PostgreSQL:</strong> Kafka chỉ quản lý dữ liệu nội bộ, không ngăn được lỗi ghi lặp vào bảng doanh thu PostgreSQL.</li>
               </ul>
             </div>
           </div>
