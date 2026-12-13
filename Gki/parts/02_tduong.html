@@ -306,7 +306,7 @@
         </h2>
 
         <div class="slide-body">
-          <svg viewBox="0 0 1144 265" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kiến trúc Producer, Topic Partition, Consumer Group và KRaft">
+          <svg viewBox="0 0 1144 226" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kiến trúc Producer, Topic Partition và Consumer Group">
             <defs>
               <marker id="arr-k1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
@@ -381,11 +381,6 @@
             <line x1="790" y1="127" x2="894" y2="152" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
             <line x1="790" y1="181" x2="894" y2="164" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
 
-            <!-- KRaft bar -->
-            <rect x="260" y="228" width="530" height="32" fill="#F4F5F7" stroke="#D4D8E0" stroke-width="1" />
-            <text x="525" y="249" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#111111">
-              <tspan font-weight="700">KRaft Controller Quorum:</tspan> quản lý metadata topic, partition và leader bằng Raft
-            </text>
           </svg>
 
           <div class="split-3">
@@ -405,7 +400,7 @@
         </div>
 
         <div class="slide-meta">
-          <div class="slide-source">Nguồn: Apache Kafka 4.1 Documentation (KRaft &amp; Partitioning)</div>
+          <div class="slide-source">Nguồn: Apache Kafka 4.1 Documentation (Partitioning &amp; Consumer Groups)</div>
           <div class="slide-footer">
             <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
             <span class="page-num">10</span>
@@ -413,7 +408,7 @@
         </div>
 
         <aside class="notes">
-          Kafka tổ chức dữ liệu theo Topic chia thành nhiều Partition — mỗi partition là một tệp log nối đuôi có thứ tự. Nhờ đó nhiều producer ghi song song và nhiều consumer đọc song song, chịu tải đột biến rất tốt. Cụm controller KRaft quản lý metadata bằng đồng thuận Raft. Điểm quan trọng cần nhớ: offset chỉ là vị trí trong log, không đại diện cho số giao dịch duy nhất.
+          Kafka tổ chức dữ liệu theo Topic chia thành nhiều Partition — mỗi partition là một tệp log nối đuôi có thứ tự. Nhờ đó nhiều producer ghi song song và nhiều consumer đọc song song, chịu tải đột biến rất tốt. Điểm quan trọng cần nhớ: offset chỉ là vị trí trong log, không đại diện cho số giao dịch duy nhất.
         </aside>
       </section>
 
