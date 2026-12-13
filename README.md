@@ -155,7 +155,42 @@ docker compose down -v
 
 ---
 
-## 7. Ba kịch bản kiểm chứng trực tiếp trên Dashboard
+## 7. Mô tả giao diện Web Dashboard & Hướng dẫn sử dụng
+
+Khi truy cập **http://localhost:8000**, Web Dashboard tự động cập nhật mỗi giây và được chia thành **5 khu vực chính** từ trên xuống dưới:
+
+### 5 khu vực trên giao diện Web Demo
+1. **Thanh trạng thái đầu trang:**
+   - **`THỜI GIAN DATASET`:** Đồng hồ chạy theo mốc thời gian thực của tập REES46 (`2019-10-14 12:00:00 UTC`), dùng làm gốc tính cửa sổ và Watermark.
+   - **`LUỒNG`:** `PAUSED` (đang dừng) hoặc `RUNNING` (đang phát sự kiện vào Kafka).
+   - **`SPARK`:** `STARTING` (đang khởi động) → `RUNNING` (sẵn sàng) → `RECOVERING` (màu đỏ khi đang phục hồi sau crash ở Kịch bản 3).
+   - **`ĐÃ PHÁT`:** Tổng số sự kiện đã đẩy vào Kafka trong phiên hiện tại.
+2. **Thanh điều khiển & Thông báo Toast:**
+   - Nhóm **Điều khiển:** Nút **`Bắt đầu / Tạm dừng`**, nút chuyển tốc độ **`Tốc độ: Bình thường (1x) / Flash Sale (5x)`**, và nút **`Reset`** (xoá sạch Spark Checkpoint, các bảng PostgreSQL và đồng hồ về `12:00:00 UTC`).
+   - Nhóm **Kịch bản tiêm lỗi:** 3 nút viền đỏ để bơm lỗi trực tiếp vào luồng. Khi bấm thành công, góc trên bên phải tự bật **thông báo Toast** xác nhận (tự ẩn sau ~4 giây).
+3. **Hàng 4 ô KPI đối chiếu trực tiếp:**
+   - **`Số giao dịch (Orders)`:** Tổng đơn `purchase` duy nhất đã ghi xuống bảng `result`.
+   - **`Tổng doanh thu (GMV)`:** Tổng giá trị hàng hoá (`$`) từ PostgreSQL Sink.
+   - **`Tỷ lệ chuyển đổi (Funnel)`:** Tính theo tỷ lệ `purchase / view` kèm bộ đếm `view → cart → buy`.
+   - **`Sai lệch doanh thu (GMV)`:** Ô trọng tâm đối chiếu kết quả của Spark với bảng gốc `ground_truth_events` theo đúng mốc offset đã commit. Hiển thị **`$0.00`** màu xanh khi khớp tuyệt đối (chuyển đỏ nếu có lệch), kèm dòng phụ **`Dữ liệu gốc · Chờ batch · Quá hạn`**.
+4. **Bảng thống kê theo cửa sổ thời gian (`20s`) & danh mục:**
+   - Hiển thị từng khung thời gian `[start, end)` và danh mục (`category_code`) với `View`, `Cart`, `Orders`, `GMV ($)` và cột **`Trạng thái`**.
+   - Các cửa sổ đang trong vùng chờ trễ hiển thị `PROVISIONAL`; ngay khi vượt qua mốc Watermark **`W`** (lùi `25s` sau `THỜI GIAN DATASET`), hệ thống tự chốt sang **`FINAL`** (chữ xanh đậm).
+5. **Nhật ký sự kiện & kiểm chứng hệ thống:**
+   - Khung log tự cuộn ở cuối trang, phân biệt nguồn bằng màu chữ (`PRODUCER`, `SPARK`, `FAULT` đỏ, `SYSTEM`), ghi lại từng micro-batch commit, thông báo tiêm lỗi (`FAULT-DUP`, `LATE-OK`, `LATE-DROP`) và quá trình Replay/bỏ qua ghi lặp (`batch_control DONE`).
+
+### Trình tự sử dụng Web Demo khi thuyết trình (~5–6 phút)
+1. **Chuẩn bị:** Đợi góc trên chuyển **`SPARK: RUNNING`** (xanh), bấm **`Reset`** để đưa toàn bộ số liệu về `$0.00` và đồng hồ về `2019-10-14 12:00:00 UTC` (kiểm tra nút tốc độ đang ở `Bình thường (1x)`).
+2. **Chạy luồng nền & Flash Sale:** Bấm **`Bắt đầu`** (chờ ~4 giây cho 2 batch đầu lên số), sau đó bấm chuyển **`Flash Sale (5x)`**. Quan sát trong ~25–30 giây để thấy bảng cửa sổ chuyển dần từ `PROVISIONAL → FINAL` trong khi **`Sai lệch doanh thu (GMV)`** giữ vững **`$0.00`**.
+3. **Kích hoạt lần lượt 3 kịch bản lỗi (`1 → 2 → 3`):**
+   - Bấm **`1. Tiêm trùng event_id`** → chờ ~3–5 giây quan sát toast, log `FAULT-DUP` và sai lệch vẫn `$0.00`.
+   - Bấm **`2. Tiêm đơn đến muộn`** → chờ ~3–5 giây chỉ vào log `LATE-OK ($350)`, `LATE-DROP ($420)` và bộ đếm `Quá hạn: 1` (sai lệch vẫn `$0.00`).
+   - Bấm **`3. Tắt đột ngột Spark`** → chờ ~13 giây để xem `SPARK` chuyển `RECOVERING → RUNNING`, log báo `exit 137` rồi phục hồi `DONE → bỏ qua ghi lặp`, sai lệch vẫn `$0.00`.
+4. **Kết thúc:** Bấm **`Tạm dừng`** và chuyển về Slide 21 để tổng kết đánh đổi thiết kế.
+
+---
+
+## 8. Ba kịch bản kiểm chứng trực tiếp trên Dashboard
 
 Sau khi bấm **Bắt đầu** (chế độ `Bình thường 1x` ~25 sự kiện/s) và chuyển sang **Flash Sale (5x)** (~125 sự kiện/s) để quan sát cửa sổ tự động chuyển từ `PROVISIONAL` sang `FINAL` sau Watermark 25s, Dashboard hỗ trợ 3 nút tiêm lỗi (kèm thông báo toast xác nhận khi kích hoạt thành công):
 
@@ -169,7 +204,7 @@ Chi tiết lời thoại thuyết trình từng phút xem tại [demo/DEMO_SCRIP
 
 ---
 
-## 8. Trình chiếu Slide HTML & Quy trình làm việc nhóm trên GitHub
+## 9. Trình chiếu Slide HTML & Quy trình làm việc nhóm trên GitHub
 
 ### Phím tắt trình chiếu (`slides/index.html` hoặc `Gki/index.html`)
 - `←` / `→` (hoặc `Space`, `PageUp`, `PageDown`): Chuyển slide
