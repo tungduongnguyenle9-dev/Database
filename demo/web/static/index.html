@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giám sát Luồng Sự kiện TMĐT · Kafka – Spark – PostgreSQL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-subtle: #f7f8fa;
+      --text: #111111;
+      --text-muted: #5b6270;
+      --primary: #0018a8;
+      --accent: #c62828;
+      --line: #dfe3eb;
+      --line-dark: #111111;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 24px 32px 32px 32px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 1. HEADER & FLAT TOP CONTROL BAR */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 16px;
+      border-bottom: 2px solid var(--line-dark);
+      gap: 24px;
+    }
+
+    .brand-title {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+
+    .brand-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .status-strip {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .status-clock {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .status-item strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .status-item strong.is-primary {
+      color: var(--primary);
+    }
+
+    .status-item strong.is-warn {
+      color: var(--accent);
+    }
+
+    .controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .group-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-right: 4px;
+    }
+
+    button {
+      appearance: none;
+      background: #ffffff;
+      color: var(--text);
+      border: 1px solid var(--line-dark);
+      padding: 7px 13px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    button:hover {
+      background: var(--bg-subtle);
+    }
+
+    button.btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    button.btn-primary:hover {
+      background: #00127d;
+    }
+
+    button.btn-fault {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    button.btn-fault:hover {
+      background: #fdf2f2;
+    }
+
+    button.btn-muted {
+      border-color: var(--line);
+      color: var(--text-muted);
+    }
+
+    /* 2. KPI ROW + GROUND TRUTH COMPARISON */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--line-dark);
+    }
+
+    .kpi-cell {
+      padding: 20px 24px;
+      border-right: 1px solid var(--line);
+    }
+
+    .kpi-cell:first-child {
+      padding-left: 0;
+    }
+
+    .kpi-cell:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value.is-primary {
+      color: var(--primary);
+    }
+
+    .kpi-value.is-warn {
+      color: var(--accent);
+    }
+
+    .kpi-meta {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* 3. WINDOWS TABLE (PROVISIONAL / FINAL) */
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 22px 0 10px 0;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text);
+    }
+
+    .section-note {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    thead th {
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 10px 12px;
+      border-top: 1px solid var(--line-dark);
+      border-bottom: 1px solid var(--line-dark);
+      background: var(--bg);
+    }
+
+    thead th:first-child {
+      padding-left: 0;
+    }
+
+    thead th.num {
+      text-align: right;
+    }
+
+    tbody td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13.5px;
+      color: var(--text);
+    }
+
+    tbody td:first-child {
+      padding-left: 0;
+    }
+
+    tbody td.num {
+      text-align: right;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 1px solid var(--line-dark);
+    }
+
+    .st-provisional {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .st-final {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    .empty-row {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 24px 0;
+      font-size: 13px;
+    }
+
+    /* 4. LIVE EVENT LOG */
+    .log-box {
+      border-top: 1px solid var(--line-dark);
+      border-bottom: 1px solid var(--line-dark);
+      background: var(--bg-subtle);
+      padding: 12px 16px;
+      font-family: var(--font-mono);
+      font-size: 12.2px;
+      line-height: 1.65;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .log-line {
+      display: grid;
+      grid-template-columns: 74px 86px 1fr;
+      gap: 12px;
+      padding: 2px 0;
+    }
+
+    .log-ts {
+      color: var(--text-muted);
+    }
+
+    .log-src {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .log-src.is-warn {
+      color: var(--accent);
+    }
+
+    .log-src.is-recovery {
+      color: var(--primary);
+    }
+
+    .log-msg {
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    /* 5. SCENARIO TOAST NOTIFICATION */
+    .toast-container {
+      position: fixed;
+      top: 18px;
+      right: 24px;
+      z-index: 999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 390px;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: #ffffff;
+      border: 1px solid var(--line-dark);
+      border-left: 4px solid var(--primary);
+      padding: 11px 14px;
+      box-shadow: 0 6px 18px rgba(17, 17, 17, 0.08);
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .toast.is-error {
+      border-left-color: var(--accent);
+    }
+
+    .toast.is-hiding {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+
+    .toast-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 2px;
+    }
+
+    .toast.is-error .toast-title {
+      color: var(--accent);
+    }
+
+    .toast-desc {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Top header -->
+    <header class="topbar">
+      <div>
+        <div class="brand-title">Giám sát Giao dịch Thương mại Điện tử Thời gian thực</div>
+        <div class="brand-sub">Dữ liệu REES46 (gán <span class="mono">event_id</span>) &rarr; Kafka &rarr; Spark Structured Streaming &rarr; PostgreSQL Sink</div>
+      </div>
+      <div class="status-strip mono">
+        <div class="status-row status-clock">
+          <span class="status-item">THỜI GIAN DATASET: <strong id="stDatasetTime" class="is-primary">--</strong></span>
+        </div>
+        <div class="status-row">
+          <span class="status-item">LUỒNG: <strong id="stStream">PAUSED</strong></span>
+          <span class="status-item">SPARK: <strong id="stSpark" class="is-primary">RUNNING</strong></span>
+          <span class="status-item">ĐÃ PHÁT: <strong id="stSent">0</strong></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Flat control bar -->
+    <div class="controls">
+      <div class="btn-group">
+        <span class="group-label">Điều khiển</span>
+        <button id="btnToggle" class="btn-primary" onclick="postAction('/api/control/toggle')">Bắt đầu</button>
+        <button id="btnSpeed" onclick="postAction('/api/control/speed')">Tốc độ: Bình thường</button>
+        <button class="btn-muted" onclick="postAction('/api/control/reset')">Reset</button>
+      </div>
+      <div class="btn-group">
+        <span class="group-label">Kịch bản tiêm lỗi</span>
+        <button class="btn-fault" onclick="postAction('/api/fault/duplicate')">1. Tiêm trùng event_id</button>
+        <button class="btn-fault" onclick="postAction('/api/fault/late')">2. Tiêm đơn đến muộn</button>
+        <button class="btn-fault" onclick="postAction('/api/fault/crash-spark')">3. Tắt đột ngột Spark</button>
+      </div>
+    </div>
+
+    <!-- KPI & Ground Truth Row -->
+    <section class="kpi-grid">
+      <div class="kpi-cell">
+        <div class="kpi-label">Số giao dịch (Orders)</div>
+        <div class="kpi-value" id="kpiOrders">0</div>
+        <div class="kpi-meta">Đơn <span class="mono">purchase</span> duy nhất</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Tổng doanh thu (GMV)</div>
+        <div class="kpi-value" id="kpiGmv">$0.00</div>
+        <div class="kpi-meta">Tổng hợp từ <span class="mono">result</span> PostgreSQL</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Tỷ lệ chuyển đổi (Funnel)</div>
+        <div class="kpi-value" id="kpiFunnel">0.00%</div>
+        <div class="kpi-meta" id="kpiFunnelMeta">0 view &rarr; 0 cart &rarr; 0 buy</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-label">Sai lệch doanh thu (GMV)</div>
+        <div class="kpi-value is-primary" id="gtDiff">$0.00</div>
+        <div class="kpi-meta" id="gtMeta">Dữ liệu gốc: $0.00 &middot; Chờ batch: $0.00 &middot; Quá hạn: 0</div>
+      </div>
+    </section>
+
+    <!-- Window Table -->
+    <section>
+      <div class="section-head">
+        <div class="section-title">Thống kê theo cửa sổ thời gian &amp; danh mục</div>
+        <div class="section-note">Cửa sổ <span class="mono">20s</span> &middot; Watermark <span class="mono">25s</span> (mốc W: <span class="mono" id="stWatermark">--:--:--</span>) &middot; <span class="mono">PROVISIONAL</span> chuyển <span class="mono" style="color:#0018a8;font-weight:700;">FINAL</span> khi qua W</div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Khung thời gian (Dataset UTC)</th>
+            <th>Danh mục</th>
+            <th class="num">View</th>
+            <th class="num">Cart</th>
+            <th class="num">Orders</th>
+            <th class="num">GMV ($)</th>
+            <th class="num">Trạng thái</th>
+          </tr>
+        </thead>
+        <tbody id="windowBody">
+          <tr><td colspan="7" class="empty-row">Chưa có dữ liệu. Nhấn “Bắt đầu” để phát luồng sự kiện REES46.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Live Event Log -->
+    <section>
+      <div class="section-head">
+        <div class="section-title">Nhật ký sự kiện &amp; kiểm chứng hệ thống</div>
+        <div class="section-note">Cập nhật tự động mỗi giây</div>
+      </div>
+      <div class="log-box" id="logBox">
+        <div class="log-line">
+          <span class="log-ts">--:--:--</span>
+          <span class="log-src">SYSTEM</span>
+          <span class="log-msg">Đang kết nối tới backend...</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script>
+    const fmtMoney = (v) => '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtInt = (v) => Number(v || 0).toLocaleString('en-US');
+
+    function fmtWindow(startIso, endIso) {
+      const s = new Date(startIso);
+      const e = new Date(endIso);
+      const pad = (n) => String(n).padStart(2, '0');
+      const dateStr = `${s.getUTCFullYear()}-${pad(s.getUTCMonth() + 1)}-${pad(s.getUTCDate())}`;
+      const hhmmss = (d) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+      return `[${dateStr} ${hhmmss(s)}, ${hhmmss(e)})`;
+    }
+
+    function showToast(title, desc, isError = false) {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const toast = document.createElement('div');
+      toast.className = `toast${isError ? ' is-error' : ''}`;
+
+      const titleEl = document.createElement('div');
+      titleEl.className = 'toast-title';
+      titleEl.textContent = title;
+
+      const descEl = document.createElement('div');
+      descEl.className = 'toast-desc';
+      descEl.textContent = desc;
+
+      toast.appendChild(titleEl);
+      toast.appendChild(descEl);
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.classList.add('is-hiding');
+        setTimeout(() => toast.remove(), 220);
+      }, 3800);
+    }
+
+    const FAULT_TOAST_MAP = {
+      '/api/fault/duplicate': (payload) => ({
+        title: 'Kịch bản 1 thành công — Tiêm trùng event_id',
+        desc: `Đã bơm lặp ${payload.injected || 6} đơn purchase vào Kafka. Quan sát Sai lệch doanh thu (GMV) vẫn giữ $0.00.`,
+      }),
+      '/api/fault/late': () => ({
+        title: 'Kịch bản 2 thành công — Tiêm đơn đến muộn',
+        desc: 'Đã gửi 1 đơn trong Watermark ($350) và 1 đơn quá hạn ($420).',
+      }),
+      '/api/fault/crash-spark': () => ({
+        title: 'Kịch bản 3 thành công — Đã kích hoạt bẫy sập Spark',
+        desc: 'Spark sẽ ngắt ngay sau PostgreSQL COMMIT và tự phục hồi từ Checkpoint.',
+      }),
+    };
+
+    async function postAction(url) {
+      try {
+        const res = await fetch(url, { method: 'POST' });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || payload.ok === false) {
+          showToast('Thao tác thất bại', payload.error || `HTTP ${res.status}`, true);
+        } else if (FAULT_TOAST_MAP[url]) {
+          const msg = FAULT_TOAST_MAP[url](payload);
+          showToast(msg.title, msg.desc, false);
+        }
+        await refresh();
+      } catch (err) {
+        console.error(err);
+        showToast('Lỗi kết nối tới backend', err.message || 'Không thể gửi yêu cầu.', true);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch('/api/state', { cache: 'no-store' });
+        const data = await res.json();
+        if (data.error) return;
+
+        // Status strip & Dataset clock
+        document.getElementById('stDatasetTime').textContent = data.dataset_time || '--';
+        document.getElementById('stWatermark').textContent = data.watermark_time || '--:--:--';
+
+        const stStream = document.getElementById('stStream');
+        stStream.textContent = data.running ? 'RUNNING' : 'PAUSED';
+        stStream.className = data.running ? 'is-primary' : '';
+
+        const stSpark = document.getElementById('stSpark');
+        stSpark.textContent = data.spark_status || 'RUNNING';
+        stSpark.className = data.spark_status === 'RECOVERING' ? 'is-warn' : 'is-primary';
+
+        document.getElementById('stSent').textContent = fmtInt(data.events_sent);
+
+        // Controls
+        const btnToggle = document.getElementById('btnToggle');
+        const sparkBusy = !data.running && (data.spark_status === 'STARTING' || data.spark_status === 'RECOVERING');
+        btnToggle.disabled = sparkBusy;
+        btnToggle.textContent = data.running ? 'Tạm dừng' : (sparkBusy ? 'Đang khởi động Spark...' : 'Bắt đầu');
+
+        const btnSpeed = document.getElementById('btnSpeed');
+        btnSpeed.textContent = data.speed_mode === 'flash' ? 'Tốc độ: Flash Sale (5x)' : 'Tốc độ: Bình thường (1x)';
+
+        // KPIs
+        const k = data.kpis;
+        const gt = data.ground_truth;
+        document.getElementById('kpiOrders').textContent = fmtInt(k.orders);
+        document.getElementById('kpiGmv').textContent = fmtMoney(k.gmv);
+        document.getElementById('kpiFunnel').textContent = Number(k.conversion_rate).toFixed(2) + '%';
+        document.getElementById('kpiFunnelMeta').textContent = `${fmtInt(k.views)} view \u2192 ${fmtInt(k.carts)} cart \u2192 ${fmtInt(k.orders)} buy`;
+
+        const diffEl = document.getElementById('gtDiff');
+        const diff = Number(gt.gmv_diff || 0);
+        diffEl.textContent = diff === 0 ? '$0.00' : fmtMoney(diff);
+        diffEl.className = 'kpi-value ' + (diff === 0 ? 'is-primary' : 'is-warn');
+
+        document.getElementById('gtMeta').textContent =
+          `Dữ liệu gốc: ${fmtMoney(gt.gmv)} · Chờ batch: ${fmtMoney(gt.inflight_gmv || 0)} · Quá hạn: ${fmtInt(gt.late_reconcile_count)}`;
+
+        // Windows table
+        const tbody = document.getElementById('windowBody');
+        if (!data.windows || data.windows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty-row">Chưa có dữ liệu cửa sổ. Nhấn “Bắt đầu” để phát luồng sự kiện REES46.</td></tr>';
+        } else {
+          tbody.innerHTML = data.windows.map((w) => {
+            const stClass = w.status === 'FINAL' ? 'st-final' : 'st-provisional';
+            return `<tr>
+              <td class="mono">${fmtWindow(w.window_start, w.window_end)}</td>
+              <td class="mono">${escapeHtml(w.category_code)}</td>
+              <td class="num">${fmtInt(w.views)}</td>
+              <td class="num">${fmtInt(w.carts)}</td>
+              <td class="num">${fmtInt(w.orders)}</td>
+              <td class="num">${fmtMoney(w.gmv)}</td>
+              <td class="num"><span class="${stClass}">${escapeHtml(w.status)}</span></td>
+            </tr>`;
+          }).join('');
+        }
+
+        // Logs
+        const logBox = document.getElementById('logBox');
+        if (data.logs && data.logs.length > 0) {
+          logBox.innerHTML = data.logs.map((l) => {
+            let srcCls = 'log-src';
+            if (l.level === 'WARN') srcCls += ' is-warn';
+            else if (l.level === 'RECOVERY') srcCls += ' is-recovery';
+            return `<div class="log-line">
+              <span class="log-ts">${escapeHtml(l.ts)}</span>
+              <span class="${srcCls}">[${escapeHtml(l.source)}]</span>
+              <span class="log-msg">${escapeHtml(l.message)}</span>
+            </div>`;
+          }).join('');
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 1000);
+  </script>
+</body>
+</html>

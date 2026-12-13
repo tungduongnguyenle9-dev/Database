@@ -1,0 +1,3157 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ứng dụng Apache Kafka &amp; Spark — Xử lý luồng sự kiện TMĐT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-subtle: #f4f5f7;
+      --bg-cover: #081838;
+      --text: #111111;
+      --text-muted: #525866;
+      --primary: #0018a8;
+      --primary-dark: #00127d;
+      --accent: #c62828;
+      --line: #d4d8e0;
+      --line-dark: #111111;
+
+      --font-display: 'Barlow Condensed', 'Oswald', 'Arial Narrow', sans-serif;
+      --font-body: 'Inter', 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+      --slide-w: 1280px;
+      --slide-h: 720px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #1a1d24;
+      font-family: var(--font-body);
+      color: var(--text);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Stage centers and scales the 16:9 canvas cleanly */
+    .stage {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .deck {
+      width: var(--slide-w);
+      height: var(--slide-h);
+      position: relative;
+      transform-origin: center center;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      padding: 52px 68px 46px 68px;
+      display: none;
+      flex-direction: column;
+    }
+
+    .slide.is-active {
+      display: flex;
+    }
+
+    /* Typography */
+    .slide-title {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 40px;
+      line-height: 1.08;
+      letter-spacing: 0.015em;
+      text-transform: uppercase;
+      color: var(--text);
+      margin-bottom: 34px;
+    }
+
+    .slide-title .t-primary {
+      color: var(--primary);
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 0.92em;
+    }
+
+    strong {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .hl-primary {
+      color: var(--primary);
+      font-weight: 700;
+    }
+
+    .hl-accent {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Minimalist Footer & Source */
+    .slide-meta {
+      margin-top: auto;
+      padding-top: 14px;
+    }
+
+    .slide-source {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .slide-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--line);
+      padding-top: 10px;
+    }
+
+    .slide-footer .page-num {
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Hidden presenter notes */
+    .notes {
+      display: none;
+    }
+
+    /* ============================================================
+       SLIDE 1: COVER (Oliver Wyman Editorial Corporate Cover)
+       ============================================================ */
+    .slide-cover {
+      background: var(--bg-cover);
+      color: #ffffff;
+      padding: 56px 76px 52px 76px;
+      position: relative;
+      justify-content: space-between;
+    }
+
+    .cover-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      opacity: 0.34;
+    }
+
+    .cover-top {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+      padding-bottom: 16px;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .cover-main {
+      position: relative;
+      z-index: 2;
+      max-width: 960px;
+      margin: auto 0;
+    }
+
+    .cover-title {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 58px;
+      line-height: 1.06;
+      letter-spacing: 0.015em;
+      text-transform: uppercase;
+      color: #ffffff;
+      margin-bottom: 24px;
+    }
+
+    .cover-rule {
+      width: 88px;
+      height: 4px;
+      background: #4f7cff;
+      margin-bottom: 24px;
+    }
+
+    .cover-advisor {
+      font-size: 17px;
+      color: rgba(255, 255, 255, 0.88);
+      font-weight: 500;
+    }
+
+    .cover-members {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 24px;
+      border-top: 1px solid rgba(255, 255, 255, 0.22);
+      padding-top: 20px;
+    }
+
+    .member-item .m-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+
+    .member-item .m-id {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.68);
+    }
+
+    /* ============================================================
+       SLIDE 2: 4 NIST CHARACTERISTICS + BATCH VS STREAMING
+       ============================================================ */
+    .nist-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+      margin-bottom: 36px;
+    }
+
+    .nist-box {
+      padding: 24px 22px;
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .nist-box.is-focus {
+      background: var(--bg-subtle);
+      color: var(--text);
+    }
+
+    .nist-en {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .nist-box.is-focus .nist-en {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .nist-vi {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 30px;
+      line-height: 1.05;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+
+    .nist-box.is-focus .nist-vi {
+      color: var(--text);
+    }
+
+    .nist-desc {
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+
+    .nist-box.is-focus .nist-desc {
+      color: var(--text-muted);
+    }
+
+    .mode-compare {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid var(--line-dark);
+      padding-top: 26px;
+    }
+
+    .mode-col {
+      padding-right: 36px;
+    }
+
+    .mode-col:last-child {
+      padding-right: 0;
+      padding-left: 36px;
+      border-left: 1px solid var(--line);
+    }
+
+    .mode-title {
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .mode-col.is-stream .mode-title {
+      color: var(--primary);
+    }
+
+    .mode-text {
+      font-size: 15.5px;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    /* ============================================================
+       SLIDE 3: 4 CHALLENGES (OW p.11 Numbered Columns)
+       ============================================================ */
+    .shift-strip {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 14px 20px;
+      background: var(--bg-subtle);
+      border-left: 4px solid var(--primary);
+      margin-bottom: 34px;
+      font-size: 15.5px;
+      color: var(--text);
+    }
+
+    .shift-strip .shift-arrow {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 20px;
+      color: var(--primary);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .num-cols {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      flex: 1;
+      max-height: 390px;
+    }
+
+    .num-col {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+    }
+
+    .num-col:last-child {
+      border-right: none;
+    }
+
+    .num-col-num {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 46px;
+      line-height: 1;
+      color: var(--primary);
+      text-align: center;
+      padding: 4px 0 14px 0;
+    }
+
+    .num-col-head {
+      background: var(--primary);
+      color: #ffffff;
+      padding: 16px 18px;
+      min-height: 76px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-weight: 700;
+      font-size: 16.5px;
+      line-height: 1.25;
+      border-right: 1px solid #ffffff;
+    }
+
+    .num-col:last-child .num-col-head {
+      border-right: none;
+    }
+
+    .num-col-body {
+      padding: 22px 20px 10px 20px;
+      font-size: 15px;
+      line-height: 1.55;
+      color: var(--text);
+    }
+
+    .num-col-body ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .num-col-body li {
+      position: relative;
+      padding-left: 14px;
+    }
+
+    .num-col-body li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      width: 5px;
+      height: 5px;
+      background: var(--primary);
+    }
+
+    /* ============================================================
+       SLIDE 3: E-COMMERCE CONTEXT (Split Visual + Hairline Table)
+       ============================================================ */
+    .split-ecom {
+      display: grid;
+      grid-template-columns: 1.02fr 1.18fr;
+      gap: 48px;
+      align-items: center;
+      flex: 1;
+    }
+
+    .chart-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-label {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 14px;
+    }
+
+    .hairline-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .hairline-table thead th {
+      text-align: left;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 0 12px 12px 0;
+      border-bottom: 2px solid var(--line-dark);
+    }
+
+    .hairline-table tbody td {
+      padding: 18px 12px 18px 0;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      font-size: 15px;
+      line-height: 1.48;
+    }
+
+    .hairline-table tbody tr:last-child td {
+      border-bottom: 1px solid var(--line-dark);
+    }
+
+    .err-name {
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .impact-bad {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* ============================================================
+       SLIDE 4: RESEARCH QUESTION (High-Impact Billboard Slide)
+       ============================================================ */
+    .slide-question .slide-body {
+      justify-content: center;
+      padding: 0 28px;
+    }
+
+    .q-kicker {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 26px;
+    }
+
+    .q-statement {
+      border-left: 6px solid var(--primary);
+      padding-left: 38px;
+      font-family: var(--font-body);
+      font-weight: 600;
+      font-size: 38px;
+      line-height: 1.36;
+      color: var(--text);
+      max-width: 1020px;
+    }
+
+    .q-pillars {
+      margin-top: 48px;
+      padding-left: 44px;
+      display: flex;
+      gap: 48px;
+    }
+
+    .q-pillar {
+      border-top: 2px solid var(--line-dark);
+      padding-top: 12px;
+      min-width: 210px;
+    }
+
+    .q-pillar-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+
+    .q-pillar-desc {
+      font-size: 14.5px;
+      color: var(--text-muted);
+    }
+
+    /* ============================================================
+       SLIDE 5: SOLUTION OVERVIEW (5-Stage Pipeline + 3 KPIs)
+       ============================================================ */
+    .arch-zone {
+      padding: 8px 0 34px 0;
+      border-bottom: 1px solid var(--line-dark);
+    }
+
+    .kpi-zone {
+      padding-top: 30px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .kpi-col {
+      padding: 0 28px;
+      border-right: 1px solid var(--line);
+    }
+
+    .kpi-col:first-child {
+      padding-left: 0;
+    }
+
+    .kpi-col:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .kpi-idx {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 30px;
+      color: var(--primary);
+      line-height: 1;
+      margin-bottom: 8px;
+    }
+
+    .kpi-name {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .kpi-desc {
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+
+    /* ============================================================
+       SHARED CONSULTING COMPONENTS (PART 2 & PART 3)
+       ============================================================ */
+
+    /* 3-column flat strip */
+    .strip-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-top: 2px solid var(--line-dark);
+      border-bottom: 1px solid var(--line-dark);
+      margin-bottom: 28px;
+    }
+
+    .strip-3-col {
+      padding: 16px 22px;
+      border-right: 1px solid var(--line);
+    }
+
+    .strip-3-col:first-child {
+      padding-left: 0;
+    }
+
+    .strip-3-col:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .strip-3-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 5px;
+    }
+
+    .strip-3-desc {
+      font-size: 13.8px;
+      line-height: 1.45;
+      color: var(--text-muted);
+    }
+
+    /* 5-column numbered layout (extends Slide 3 pattern) */
+    .num-cols-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      flex: 1;
+      max-height: 290px;
+    }
+
+    .num-cols-5 .num-col-num {
+      font-size: 38px;
+      padding: 0 0 10px 0;
+    }
+
+    .num-cols-5 .num-col-head {
+      min-height: 58px;
+      padding: 12px 10px;
+      font-size: 15px;
+    }
+
+    .num-cols-5 .num-col-body {
+      padding: 16px 14px 6px 14px;
+      font-size: 13.8px;
+      line-height: 1.48;
+    }
+
+    /* Consulting comparison matrix (OW p.9 / p.22) */
+    .matrix-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .matrix-table thead th {
+      text-align: left;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 0 14px 12px 0;
+      border-bottom: 2px solid var(--line-dark);
+    }
+
+    .matrix-table thead th.center {
+      text-align: center;
+      padding-right: 0;
+    }
+
+    .matrix-table tbody td {
+      padding: 15px 14px 15px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 14.8px;
+      line-height: 1.42;
+      vertical-align: middle;
+    }
+
+    .matrix-table tbody tr:last-child td {
+      border-bottom: 1px solid var(--line-dark);
+    }
+
+    .m-cell {
+      width: 112px;
+      padding: 8px 6px !important;
+      text-align: center;
+    }
+
+    .m-block {
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .m-block.is-ok {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .m-block.is-fail {
+      background: #f5e6e6;
+      color: var(--accent);
+    }
+
+    .m-block.is-partial {
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+    }
+
+    .matrix-legend {
+      display: flex;
+      gap: 28px;
+      margin-top: 18px;
+      font-size: 13px;
+      color: var(--text-muted);
+      align-items: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend-swatch {
+      width: 18px;
+      height: 14px;
+      display: inline-block;
+    }
+
+    /* Chevron list (OW p.20) */
+    .chevron-list {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .chevron-row {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 36px;
+      align-items: center;
+    }
+
+    .chevron-shape {
+      background: var(--primary);
+      color: #ffffff;
+      padding: 24px 44px 24px 28px;
+      clip-path: polygon(0 0, calc(100% - 26px) 0, 100% 50%, calc(100% - 26px) 100%, 0 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chevron-title {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 28px;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      line-height: 1.05;
+    }
+
+    .chevron-role {
+      font-size: 13px;
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .chevron-points {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 15.5px;
+      line-height: 1.48;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 18px;
+    }
+
+    .chevron-row:last-child .chevron-points {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .chevron-points li {
+      position: relative;
+      padding-left: 16px;
+    }
+
+    .chevron-points li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      width: 5px;
+      height: 5px;
+      background: var(--primary);
+    }
+
+    /* Two-column hairline split below a diagram */
+    .split-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid var(--line-dark);
+      padding-top: 22px;
+      margin-top: 22px;
+    }
+
+    .split-2-col {
+      padding-right: 32px;
+    }
+
+    .split-2-col:last-child {
+      padding-right: 0;
+      padding-left: 32px;
+      border-left: 1px solid var(--line);
+    }
+
+    .split-2-head {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+
+    .split-2-head.is-warn {
+      color: var(--accent);
+    }
+
+    .clean-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 14.8px;
+      line-height: 1.48;
+    }
+
+    .clean-list li {
+      position: relative;
+      padding-left: 14px;
+    }
+
+    .clean-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      width: 5px;
+      height: 5px;
+      background: var(--text);
+    }
+
+    /* 3-column hairline split below a diagram */
+    .split-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-top: 1px solid var(--line-dark);
+      padding-top: 20px;
+      margin-top: 22px;
+    }
+
+    .split-3-col {
+      padding: 0 24px;
+      border-right: 1px solid var(--line);
+    }
+
+    .split-3-col:first-child {
+      padding-left: 0;
+    }
+
+    .split-3-col:last-child {
+      border-right: none;
+      padding-right: 0;
+    }
+
+    .split-3-head {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .split-3-text {
+      font-size: 14px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+
+    /* Icon rows (OW p.19) */
+    .icon-rows {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .icon-row {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 18px;
+      align-items: start;
+      padding: 18px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .icon-row:first-child {
+      padding-top: 0;
+    }
+
+    .icon-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .icon-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .icon-row-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .icon-row-desc {
+      font-size: 14.2px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+
+    .split-visual-right {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 44px;
+      align-items: center;
+    }
+
+    .split-visual-left {
+      display: grid;
+      grid-template-columns: 0.92fr 1.12fr;
+      gap: 44px;
+      align-items: center;
+    }
+
+    /* ============================================================
+       PART 4: LIVE DEMO BRIDGE, EVALUATION & ENDING
+       ============================================================ */
+    .stat-strip-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin-bottom: 30px;
+    }
+
+    .stat-box {
+      background: var(--bg-subtle);
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-val {
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 26px;
+      line-height: 1.15;
+      color: var(--text);
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-lbl {
+      font-size: 13.8px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .num-cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      flex: 1;
+      max-height: 280px;
+    }
+
+    .num-cols-3 .num-col-num {
+      font-size: 40px;
+      padding: 0 0 10px 0;
+    }
+
+    .num-cols-3 .num-col-head {
+      min-height: 58px;
+      padding: 12px 16px;
+      font-size: 15.5px;
+    }
+
+    .num-cols-3 .num-col-body {
+      padding: 18px 20px 6px 20px;
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+
+    .eval-split {
+      display: grid;
+      grid-template-columns: 0.88fr 1.12fr;
+      gap: 44px;
+      align-items: start;
+    }
+
+    .status-pill {
+      display: inline-block;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      letter-spacing: 0.03em;
+    }
+
+    /* Slide 22: Ultra-minimalist Closing (OW p.25) */
+    .slide-closing {
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+
+    .closing-mark {
+      width: 64px;
+      height: 5px;
+      background: var(--primary);
+      margin: 0 auto 28px auto;
+    }
+
+    .closing-title {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 56px;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: var(--text);
+      max-width: 820px;
+      margin-bottom: 22px;
+    }
+
+    .closing-sub {
+      font-size: 17px;
+      color: var(--text-muted);
+      letter-spacing: 0.03em;
+      margin-bottom: 36px;
+    }
+
+    .closing-qa {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--primary);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    /* ============================================================
+       HUD CONTROLS & OVERLAYS (Keyboard-first)
+       ============================================================ */
+    .hud-hint {
+      display: none;
+    }
+
+    /* Speaker notes drawer (press N) */
+    .notes-drawer {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      width: min(860px, 92vw);
+      max-height: 32vh;
+      overflow-y: auto;
+      background: rgba(12, 18, 32, 0.94);
+      color: #eef1f7;
+      padding: 18px 24px;
+      border-top: 3px solid var(--primary);
+      font-size: 14.5px;
+      line-height: 1.6;
+      display: none;
+      z-index: 50;
+    }
+
+    .notes-drawer.is-open {
+      display: block;
+    }
+
+    .notes-drawer-head {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #88a4ff;
+      margin-bottom: 8px;
+    }
+
+    /* Overview Grid (press O) */
+    .overview-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 20, 28, 0.96);
+      z-index: 60;
+      display: none;
+      padding: 36px 48px;
+      overflow-y: auto;
+    }
+
+    .overview-overlay.is-open {
+      display: block;
+    }
+
+    .overview-title {
+      font-family: var(--font-display);
+      font-size: 24px;
+      text-transform: uppercase;
+      color: #ffffff;
+      margin-bottom: 22px;
+      letter-spacing: 0.04em;
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 20px;
+    }
+
+    .overview-item {
+      background: #ffffff;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 16px 18px;
+      text-align: left;
+      transition: border-color 0.15s ease;
+    }
+
+    .overview-item:hover,
+    .overview-item.is-current {
+      border-color: #4f7cff;
+    }
+
+    .overview-item .ov-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--primary);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .overview-item .ov-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    /* Print / PDF Export */
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      html, body {
+        background: #ffffff;
+        overflow: visible;
+      }
+      .stage {
+        display: block;
+        width: auto;
+        height: auto;
+      }
+      .deck {
+        width: var(--slide-w);
+        height: auto;
+        transform: none !important;
+      }
+      .slide {
+        position: relative;
+        display: flex !important;
+        page-break-after: always;
+        break-after: page;
+        width: var(--slide-w);
+        height: var(--slide-h);
+        overflow: hidden;
+      }
+      .slide:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .hud-hint, .notes-drawer, .overview-overlay {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <main class="deck" id="deck">
+
+      <!-- ========================================================
+           SLIDE 1: BÌA (ĐỀ TÀI + THÀNH VIÊN)
+           ======================================================== -->
+      <section class="slide slide-cover is-active" data-title="Trang bìa — Tên đề tài &amp; Thành viên">
+        <!-- Subtle geometric data-stream background -->
+        <svg class="cover-bg" viewBox="0 0 1280 720" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <g stroke="#4F7CFF" stroke-width="1">
+            <line x1="780" y1="0" x2="780" y2="720" stroke-opacity="0.25" />
+            <line x1="940" y1="0" x2="940" y2="720" stroke-opacity="0.25" />
+            <line x1="1100" y1="0" x2="1100" y2="720" stroke-opacity="0.25" />
+            <line x1="680" y1="180" x2="1280" y2="180" stroke-opacity="0.2" />
+            <line x1="680" y1="360" x2="1280" y2="360" stroke-opacity="0.2" />
+            <line x1="680" y1="540" x2="1280" y2="540" stroke-opacity="0.2" />
+          </g>
+          <path d="M620 520 L780 420 L940 310 L1100 175 L1280 90" stroke="#7AA2FF" stroke-width="2.5" stroke-opacity="0.7" />
+          <path d="M620 560 L780 485 L940 430 L1100 320 L1280 250" stroke="#4F7CFF" stroke-width="1.5" stroke-dasharray="6 6" stroke-opacity="0.6" />
+          <circle cx="780" cy="420" r="5" fill="#FFFFFF" />
+          <circle cx="940" cy="310" r="5" fill="#FFFFFF" />
+          <circle cx="1100" cy="175" r="6" fill="#7AA2FF" />
+        </svg>
+
+        <div class="cover-top">
+          <span>Trường Đại học Khoa học Tự nhiên — ĐHQGHN</span>
+          <span>Báo cáo Giữa kỳ · Nhóm 19</span>
+        </div>
+
+        <div class="cover-main">
+          <h1 class="cover-title">
+            Ứng dụng Apache Kafka và Spark trong xử lý luồng sự kiện và đảm bảo độ tin cậy dữ liệu thương mại điện tử theo thời gian thực
+          </h1>
+          <div class="cover-rule"></div>
+          <div class="cover-advisor">Giảng viên hướng dẫn: Nguyễn Thị Bích Thuỷ</div>
+        </div>
+
+        <div class="cover-members">
+          <div class="member-item">
+            <div class="m-name">Nguyễn Lê Tùng Dương</div>
+            <div class="m-id">23001512</div>
+          </div>
+          <div class="member-item">
+            <div class="m-name">Phan Đình Thái Bảo</div>
+            <div class="m-id">22001547</div>
+          </div>
+          <div class="member-item">
+            <div class="m-name">Chử Văn Hiệp</div>
+            <div class="m-id">22001576</div>
+          </div>
+          <div class="member-item">
+            <div class="m-name">Trần Thị Quỳnh Trang</div>
+            <div class="m-id">23000163</div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Chào thầy cô và các bạn. Hôm nay Nhóm 19 trình bày đề tài ứng dụng Apache Kafka và Apache Spark để xây dựng hệ thống xử lý luồng sự kiện và đảm bảo độ tin cậy dữ liệu thương mại điện tử theo thời gian thực. Bài trình bày gồm 4 phần lớn kèm Live Demo trực tiếp trên tập dữ liệu thật.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 2: [S] BIG DATA & 4 ĐẶC TRƯNG NIST
+           ======================================================== -->
+      <section class="slide" data-title="[S] Big Data — 4 đặc trưng cốt lõi theo NIST">
+        <h2 class="slide-title">
+          BỐN ĐẶC TRƯNG CỐT LÕI CỦA BIG DATA THEO NIST
+        </h2>
+
+        <div class="slide-body">
+          <div class="nist-grid">
+            <div class="nist-box">
+              <div class="nist-en">Volume</div>
+              <div class="nist-vi">Khối lượng</div>
+              <div class="nist-desc">Quy mô dữ liệu vượt khả năng lưu trữ và xử lý của một máy chủ đơn lẻ.</div>
+            </div>
+
+            <div class="nist-box">
+              <div class="nist-en">Variety</div>
+              <div class="nist-vi">Tính đa dạng</div>
+              <div class="nist-desc">Nhiều nguồn và cấu trúc khác nhau: log hành vi, giỏ hàng, thanh toán.</div>
+            </div>
+
+            <div class="nist-box is-focus">
+              <div class="nist-en">Velocity · Trọng tâm</div>
+              <div class="nist-vi">Tốc độ</div>
+              <div class="nist-desc">Dữ liệu phát sinh liên tục và cần cập nhật kết quả ngay trong lúc đến.</div>
+            </div>
+
+            <div class="nist-box is-focus">
+              <div class="nist-en">Variability · Trọng tâm</div>
+              <div class="nist-vi">Tính biến thiên</div>
+              <div class="nist-desc">Lưu lượng thay đổi đột ngột theo thời điểm, khó dự đoán trước.</div>
+            </div>
+          </div>
+
+          <div class="mode-compare">
+            <div class="mode-col">
+              <div class="mode-title">Xử lý lô (Batch Processing)</div>
+              <div class="mode-text">Gom dữ liệu rồi tính theo chu kỳ (cuối giờ/cuối ngày) &mdash; <strong>không đáp ứng được</strong> nhu cầu giám sát trực tiếp.</div>
+            </div>
+            <div class="mode-col is-stream">
+              <div class="mode-title">Xử lý luồng (Stream Processing)</div>
+              <div class="mode-text">Cập nhật kết quả <strong>liên tục ngay khi sự kiện đến</strong> &mdash; đòi hỏi kiến trúc phân tán để theo kịp tốc độ và biến thiên.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn: NIST Big Data Interoperability Framework (Volume 1: Definitions)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">2</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Theo định nghĩa của NIST, Big Data không có một ngưỡng dung lượng cố định mà được xác định bởi 4 đặc trưng: Khối lượng, Tính đa dạng, Tốc độ và Tính biến thiên. Với bài toán giám sát trực tuyến, Tốc độ và Tính biến thiên là hai đặc trưng quyết định — buộc hệ thống phải chuyển từ xử lý lô sang xử lý luồng phân tán.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 3: [S] 4 KHÓ KHĂN KHI XỬ LÝ LUỒNG PHÂN TÁN
+           ======================================================== -->
+      <section class="slide" data-title="[S] 4 khó khăn cốt lõi khi xử lý luồng phân tán">
+        <h2 class="slide-title">
+          BỐN KHÓ KHĂN CỐT LÕI KHI XỬ LÝ LUỒNG PHÂN TÁN
+        </h2>
+
+        <div class="slide-body">
+          <div class="num-cols">
+            <div class="num-col">
+              <div class="num-col-num">1</div>
+              <div class="num-col-head">Mất dữ liệu</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Mạng gián đoạn hoặc máy dừng <strong>trước khi kịp lưu bền</strong>.</li>
+                  <li>Lớp xử lý phía sau không thể tự khôi phục bản ghi đã mất.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="num-col">
+              <div class="num-col-num">2</div>
+              <div class="num-col-head">Trùng lặp</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Bên nhận đã ghi nhưng <strong>mất ACK</strong> khiến nguồn gửi lại.</li>
+                  <li>Tác vụ chạy lại sau lỗi dễ <strong>cộng đúp</strong> kết quả.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="num-col">
+              <div class="num-col-num">3</div>
+              <div class="num-col-head">Đến muộn &amp; lệch thứ tự</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Thời điểm phát sinh <strong>khác</strong> thời điểm xử lý.</li>
+                  <li>Dữ liệu đến sau có thể rơi vào cửa sổ thời gian đã đóng.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="num-col">
+              <div class="num-col-num">4</div>
+              <div class="num-col-head">Sập giữa chừng</div>
+              <div class="num-col-body">
+                <ul>
+                  <li>Dừng giữa lúc <strong>ghi kết quả</strong> và <strong>lưu tiến độ</strong>.</li>
+                  <li>Khó đồng bộ lại trạng thái giữa các thành phần độc lập.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">3</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Khi chuyển sang xử lý luồng phân tán trên nhiều máy độc lập, dữ liệu chảy qua nhiều bước nên 4 sự cố này gần như tất yếu xảy ra: Mất dữ liệu, Trùng lặp, Đến muộn và Sập giữa chừng.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 4: [C] GẮN VÀO BỐI CẢNH THƯƠNG MẠI ĐIỆN TỬ
+           ======================================================== -->
+      <section class="slide" data-title="[C] Bối cảnh TMĐT — Sai lệch doanh thu giờ cao điểm">
+        <h2 class="slide-title">
+          LỖI PHÂN TÁN LÀM SAI LỆCH DOANH THU TMĐT GIỜ CAO ĐIỂM
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-ecom">
+            <!-- Left: Peak Traffic Spike SVG Chart -->
+            <div class="chart-panel">
+              <div class="panel-label">Biến thiên lưu lượng sự kiện giờ cao điểm (minh hoạ Flash Sale)</div>
+              <svg viewBox="0 0 500 330" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Biểu đồ đột biến lưu lượng Flash Sale">
+                <!-- Gridlines -->
+                <g stroke="#E2E6EE" stroke-width="1">
+                  <line x1="56" y1="44" x2="480" y2="44" />
+                  <line x1="56" y1="110" x2="480" y2="110" />
+                  <line x1="56" y1="176" x2="480" y2="176" />
+                  <line x1="56" y1="242" x2="480" y2="242" />
+                </g>
+                <!-- Highlight Flash Sale window -->
+                <rect x="235" y="34" width="115" height="240" fill="#0018A8" fill-opacity="0.07" />
+                <line x1="235" y1="34" x2="235" y2="274" stroke="#0018A8" stroke-width="1.2" stroke-dasharray="4 4" />
+                <line x1="350" y1="34" x2="350" y2="274" stroke="#0018A8" stroke-width="1.2" stroke-dasharray="4 4" />
+                <text x="292" y="24" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#0018A8">FLASH SALE / BLACK FRIDAY</text>
+
+                <!-- Area under curve -->
+                <path d="M56 250 L130 246 L195 238 L235 218 L268 72 L294 52 L322 86 L350 198 L415 234 L480 242 L480 274 L56 274 Z"
+                      fill="#0018A8" fill-opacity="0.12" />
+                <!-- Traffic curve -->
+                <path d="M56 250 L130 246 L195 238 L235 218 L268 72 L294 52 L322 86 L350 198 L415 234 L480 242"
+                      fill="none" stroke="#0018A8" stroke-width="3" />
+
+                <!-- Peak marker -->
+                <circle cx="294" cy="52" r="5.5" fill="#C62828" />
+                <text x="306" y="56" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#C62828">Đột biến 10x–50x</text>
+
+                <!-- Axes -->
+                <line x1="56" y1="34" x2="56" y2="274" stroke="#111111" stroke-width="1.5" />
+                <line x1="56" y1="274" x2="480" y2="274" stroke="#111111" stroke-width="1.5" />
+
+                <!-- Y labels -->
+                <g font-family="Inter, sans-serif" font-size="11.5" fill="#525866" text-anchor="end">
+                  <text x="48" y="48">Cao</text>
+                  <text x="48" y="180">TB</text>
+                  <text x="48" y="276">0</text>
+                </g>
+                <!-- X labels -->
+                <g font-family="Inter, sans-serif" font-size="11.5" fill="#525866" text-anchor="middle">
+                  <text x="90" y="295">Bình thường</text>
+                  <text x="292" y="295">Giờ cao điểm</text>
+                  <text x="445" y="295">Sau sự kiện</text>
+                </g>
+                <text x="268" y="320" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">
+                  Hành vi xem (view), giỏ hàng (cart) và thanh toán (purchase) đổ về đồng thời
+                </text>
+              </svg>
+            </div>
+
+            <!-- Right: Clean Hairline Impact Table -->
+            <div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 30%;">Sự cố kỹ thuật</th>
+                    <th style="width: 38%;">Tình huống trên sàn TMĐT</th>
+                    <th style="width: 32%;">Hệ quả vận hành</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="err-name">Mất sự kiện</td>
+                    <td>Xác nhận thanh toán bị rớt khi hệ thống quá tải</td>
+                    <td class="impact-bad">Hụt doanh thu (GMV) &amp; thiếu đơn</td>
+                  </tr>
+                  <tr>
+                    <td class="err-name">Gửi lại / xử lý lặp</td>
+                    <td>Mất ACK hoặc sập dịch vụ khiến đơn bị tính hai lần</td>
+                    <td class="impact-bad">Phồng GMV, sai báo cáo</td>
+                  </tr>
+                  <tr>
+                    <td class="err-name">Đến muộn</td>
+                    <td>Cổng thanh toán xác nhận chậm hơn thời điểm mua</td>
+                    <td class="impact-bad">Lệch số liệu theo khung giờ</td>
+                  </tr>
+                  <tr>
+                    <td class="err-name">Sập giữa chừng</td>
+                    <td>Dashboard hiển thị nửa chừng khi đang cập nhật lô</td>
+                    <td class="impact-bad">Mất tin cậy vào dữ liệu live</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Ví dụ thực tế: Hệ thống theo dõi bán hàng trực tiếp dịp Black Friday / Cyber Monday (Shopify Live Map)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">3</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Đặt 4 lỗi kỹ thuật vừa rồi vào bối cảnh thực tế của sàn thương mại điện tử: trong các đợt Flash Sale hay Black Friday kiểu Shopify Live Map, lưu lượng view, cart, purchase tăng đột biến gấp hàng chục lần. Lúc này mỗi lỗi kỹ thuật lập tức biến thành sai lệch tiền thật trên dashboard: mất sự kiện làm hụt GMV, gửi lại làm phồng GMV, còn dữ liệu đến muộn làm sai biểu đồ doanh thu theo từng khung giờ.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 5: [Q] CÂU HỎI NGHIÊN CỨU (HIGH-IMPACT BILLBOARD)
+           ======================================================== -->
+      <section class="slide slide-question" data-title="[Q] Câu hỏi nghiên cứu">
+        <div class="slide-body">
+          <div class="q-kicker">Câu hỏi nghiên cứu</div>
+
+          <div class="q-statement">
+            “Làm thế nào để nền tảng thương mại điện tử xử lý <span class="hl-primary">hàng chục triệu sự kiện liên tục theo thời gian thực</span> mà <span class="hl-primary">không làm sai lệch số liệu doanh thu</span> khi xảy ra lỗi mạng, gửi lại hoặc sập hệ thống?”
+          </div>
+
+          <div class="q-pillars">
+            <div class="q-pillar">
+              <div class="q-pillar-title">Quy mô &amp; Tốc độ</div>
+              <div class="q-pillar-desc">Chịu tải lưu lượng đột biến</div>
+            </div>
+            <div class="q-pillar">
+              <div class="q-pillar-title">Độ chính xác</div>
+              <div class="q-pillar-desc">Không mất, không cộng lặp</div>
+            </div>
+            <div class="q-pillar">
+              <div class="q-pillar-title">Khả năng phục hồi</div>
+              <div class="q-pillar-desc">Tự khôi phục đúng sau sự cố</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">4</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Từ thực tế đó, câu hỏi trung tâm mà nhóm đặt ra là: Làm thế nào để nền tảng thương mại điện tử xử lý hàng chục triệu sự kiện liên tục theo thời gian thực mà không làm sai lệch số liệu doanh thu khi xảy ra lỗi mạng, gửi lại hoặc sập hệ thống? (Dừng 2 giây tạo điểm nhấn rồi chuyển sang Slide 5.)
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 6: [A] HÉ LỘ LỜI GIẢI TỔNG QUAN & BÀI TOÁN MỤC TIÊU
+           ======================================================== -->
+      <section class="slide" data-title="[A] Kiến trúc tổng quan &amp; 3 chỉ số đầu ra">
+        <h2 class="slide-title">
+          KIẾN TRÚC XỬ LÝ LUỒNG TOÀN TUYẾN CHO BÀI TOÁN TMĐT
+        </h2>
+
+        <div class="slide-body">
+          <!-- Top Zone: 5-Stage Pipeline Diagram -->
+          <div class="arch-zone">
+            <svg viewBox="0 0 1144 195" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ kiến trúc Nguồn -> Kafka -> Spark -> PostgreSQL -> Dashboard">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+                </marker>
+              </defs>
+
+              <!-- Step 1: Source -->
+              <rect x="0" y="24" width="190" height="86" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+              <rect x="0" y="24" width="190" height="28" fill="#F4F5F7" stroke="#111111" stroke-width="1.5" />
+              <text x="95" y="43" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#525866">NGUỒN DỮ LIỆU</text>
+              <text x="95" y="75" text-anchor="middle" font-family="Inter, sans-serif" font-size="15.5" font-weight="700" fill="#111111">Luồng sự kiện</text>
+              <text x="95" y="96" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#525866">view · cart · purchase</text>
+              <text x="95" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Phát sự kiện kèm</text>
+              <text x="95" y="158" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#111111">event_id</text>
+
+              <!-- Arrow 1 -->
+              <line x1="190" y1="67" x2="236" y2="67" stroke="#111111" stroke-width="2" marker-end="url(#arrow)" />
+
+              <!-- Step 2: Kafka -->
+              <rect x="238" y="24" width="190" height="86" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+              <rect x="238" y="24" width="190" height="28" fill="#0018A8" />
+              <text x="333" y="43" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">TIẾP NHẬN &amp; LƯU ĐỆM</text>
+              <text x="333" y="83" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="25" font-weight="800" fill="#111111" letter-spacing="0.03em">APACHE KAFKA</text>
+              <text x="333" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#111111" font-weight="600">Chịu tải đột biến,</text>
+              <text x="333" y="158" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">sao chép &amp; phát lại (replay)</text>
+
+              <!-- Arrow 2 -->
+              <line x1="428" y1="67" x2="474" y2="67" stroke="#111111" stroke-width="2" marker-end="url(#arrow)" />
+
+              <!-- Step 3: Spark -->
+              <rect x="476" y="24" width="190" height="86" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+              <rect x="476" y="24" width="190" height="28" fill="#0018A8" />
+              <text x="571" y="43" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">XỬ LÝ LUỒNG</text>
+              <text x="571" y="83" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="25" font-weight="800" fill="#111111" letter-spacing="0.03em">APACHE SPARK</text>
+              <text x="571" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#111111" font-weight="600">Khử trùng, tổng hợp,</text>
+              <text x="571" y="158" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Watermark &amp; Checkpoint</text>
+
+              <!-- Arrow 3 -->
+              <line x1="666" y1="67" x2="712" y2="67" stroke="#111111" stroke-width="2" marker-end="url(#arrow)" />
+
+              <!-- Step 4: PostgreSQL -->
+              <rect x="714" y="24" width="190" height="86" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+              <rect x="714" y="24" width="190" height="28" fill="#0018A8" />
+              <text x="809" y="43" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">SINK ACID</text>
+              <text x="809" y="83" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="25" font-weight="800" fill="#111111" letter-spacing="0.03em">POSTGRESQL</text>
+              <text x="809" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#111111" font-weight="600">Ghi đè tuyệt đối,</text>
+              <text x="809" y="158" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">công bố nguyên tử (COMMIT)</text>
+
+              <!-- Arrow 4 -->
+              <line x1="904" y1="67" x2="950" y2="67" stroke="#111111" stroke-width="2" marker-end="url(#arrow)" />
+
+              <!-- Step 5: Dashboard -->
+              <rect x="952" y="24" width="192" height="86" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+              <rect x="952" y="24" width="192" height="28" fill="#F4F5F7" stroke="#111111" stroke-width="1.5" />
+              <text x="1048" y="43" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#525866">HIỂN THỊ</text>
+              <text x="1048" y="75" text-anchor="middle" font-family="Inter, sans-serif" font-size="15.5" font-weight="700" fill="#111111">Dashboard</text>
+              <text x="1048" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">Giám sát thời gian thực</text>
+              <text x="1048" y="140" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Chỉ đọc số liệu</text>
+              <text x="1048" y="158" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#111111" font-weight="600">đã công bố nhất quán</text>
+            </svg>
+          </div>
+
+          <!-- Bottom Zone: 3 Target Business Metrics -->
+          <div class="kpi-zone">
+            <div class="kpi-col">
+              <div class="kpi-idx">01</div>
+              <div class="kpi-name">Số giao dịch (Orders)</div>
+              <div class="kpi-desc">Đếm số lượt <span class="mono">purchase</span> duy nhất theo từng cửa sổ thời gian và danh mục sản phẩm.</div>
+            </div>
+            <div class="kpi-col">
+              <div class="kpi-idx">02</div>
+              <div class="kpi-name">Tổng giá trị giao dịch (GMV)</div>
+              <div class="kpi-desc">Tổng giá trị đơn hàng đã thanh toán, <strong>không bị cộng lặp</strong> khi truyền lại hoặc phục hồi.</div>
+            </div>
+            <div class="kpi-col">
+              <div class="kpi-idx">03</div>
+              <div class="kpi-name">Tỷ lệ chuyển đổi (Funnel)</div>
+              <div class="kpi-desc">Theo dõi tỷ lệ chuyển đổi <span class="mono">view &rarr; cart &rarr; purchase</span> theo gần thời gian thực.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">5</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Câu trả lời tổng quan của nhóm là một đường ống xử lý luồng toàn tuyến gồm 3 trụ cột chính: Kafka hứng và bảo vệ dữ liệu đầu vào, Spark Structured Streaming khử trùng và tổng hợp theo thời gian sự kiện, và PostgreSQL đóng vai trò Sink công bố kết quả nguyên tử ra Dashboard. Bài toán mục tiêu là tính chính xác 3 chỉ số vận hành cốt lõi: Số giao dịch, GMV và Tỷ lệ chuyển đổi. Phần tiếp theo sẽ làm rõ tiêu chuẩn "đúng" và lý do chọn từng công cụ.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 7: PHẦN 2 — 3 MỨC BẢO ĐẢM & 5 TIÊU CHÍ ĐỘ TIN CẬY
+           ======================================================== -->
+      <section class="slide" data-title="Phần 2 — 3 mức bảo đảm &amp; 5 tiêu chí độ tin cậy">
+        <h2 class="slide-title">
+          BA MỨC BẢO ĐẢM VÀ NĂM TIÊU CHÍ ĐỘ TIN CẬY
+        </h2>
+
+        <div class="slide-body">
+          <div class="strip-3">
+            <div class="strip-3-col">
+              <div class="strip-3-title">At-most-once</div>
+              <div class="strip-3-desc">Tối đa một lần tác động &mdash; nhanh nhưng <strong>có thể bỏ sót đơn</strong>.</div>
+            </div>
+            <div class="strip-3-col">
+              <div class="strip-3-title">At-least-once</div>
+              <div class="strip-3-desc">Ít nhất một lần tác động &mdash; không mất nhưng <strong>có thể tính lặp</strong>.</div>
+            </div>
+            <div class="strip-3-col">
+              <div class="strip-3-title">Exactly-once (Mục tiêu kết quả)</div>
+              <div class="strip-3-desc">Mỗi giao dịch hợp lệ tạo <strong>đúng một đóng góp</strong> vào số liệu cuối, kể cả khi gửi lại.</div>
+            </div>
+          </div>
+
+          <div class="num-cols-5">
+            <div class="num-col">
+              <div class="num-col-num">1</div>
+              <div class="num-col-head">Đầy đủ</div>
+              <div class="num-col-body">Không làm mất sự kiện hợp lệ; còn log để gửi hoặc đọc lại.</div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">2</div>
+              <div class="num-col-head">Chống trùng</div>
+              <div class="num-col-body">Truyền lại hay chạy lại batch <strong>không cộng đúp</strong> doanh thu.</div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">3</div>
+              <div class="num-col-head">Phục hồi</div>
+              <div class="num-col-body">Sập giữa chừng vẫn đồng bộ lại tiến độ, state và sink.</div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">4</div>
+              <div class="num-col-head">Chịu trễ</div>
+              <div class="num-col-body">Nhận đơn đến muộn trong ngưỡng và đối soát phần quá hạn.</div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">5</div>
+              <div class="num-col-head">Kịp thời</div>
+              <div class="num-col-body">Cập nhật gần thời gian thực, tách rõ số tạm thời và đã chốt.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">7</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Trước khi chọn công cụ, ta phải định nghĩa thế nào là "đúng". Exactly-once không đòi hỏi mạng chỉ truyền đúng một gói tin, mà đòi hỏi kết quả cuối cùng trên dashboard giống hệt như mỗi đơn hàng chỉ được tính đúng một lần. Để đạt được điều đó, giải pháp cần thỏa mãn đồng thời 5 tiêu chí: Đầy đủ, Chống trùng, Phục hồi, Chịu trễ và Kịp thời.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 8: PHẦN 2 — HỆ THỐNG TRUYỀN THỐNG THẤT BẠI Ở ĐÂU?
+           ======================================================== -->
+      <section class="slide" data-title="Phần 2 — Hệ thống truyền thống thất bại ở đâu trước Big Data?">
+        <h2 class="slide-title">
+          HỆ THỐNG TRUYỀN THỐNG THẤT BẠI Ở ĐÂU TRƯỚC BIG DATA?
+        </h2>
+
+        <div class="slide-body">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th style="width: 24%;">Tình huống Big Data</th>
+                <th style="width: 44%;">Điểm gãy của hệ thống truyền thống (1 DB + Cron Batch)</th>
+                <th class="center" style="width: 16%;">Hệ thường</th>
+                <th class="center" style="width: 16%;">Kafka–Spark</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Lưu lượng tăng 10x–50x</strong></td>
+                <td>Ghi trực tiếp vào 1 DB gây nghẽn kết nối, quá tải đĩa và <strong>rớt sự kiện</strong>.</td>
+                <td class="m-cell"><div class="m-block is-fail">Quá tải</div></td>
+                <td class="m-cell"><div class="m-block is-ok">Đáp ứng</div></td>
+              </tr>
+              <tr>
+                <td><strong>Giám sát thời gian thực</strong></td>
+                <td>Cron batch gom cuối giờ hoặc cuối ngày &mdash; <strong>độ trễ quá cao</strong> để vận hành.</td>
+                <td class="m-cell"><div class="m-block is-fail">Trễ lớn</div></td>
+                <td class="m-cell"><div class="m-block is-ok">Đáp ứng</div></td>
+              </tr>
+              <tr>
+                <td><strong>Mất ACK / gửi lại</strong></td>
+                <td>Không có bộ khử trùng theo luồng &mdash; dễ <strong>cộng đúp doanh thu</strong>.</td>
+                <td class="m-cell"><div class="m-block is-fail">Cộng lặp</div></td>
+                <td class="m-cell"><div class="m-block is-ok">Đáp ứng</div></td>
+              </tr>
+              <tr>
+                <td><strong>Đơn đến muộn</strong></td>
+                <td>Tính theo thời điểm ghi DB thay vì thời điểm mua &mdash; <strong>sai khung giờ</strong>.</td>
+                <td class="m-cell"><div class="m-block is-partial">Lệch sổ</div></td>
+                <td class="m-cell"><div class="m-block is-ok">Đáp ứng</div></td>
+              </tr>
+              <tr>
+                <td><strong>Sập máy giữa chừng</strong></td>
+                <td>Không có log phân vùng để phát lại và không có checkpoint khôi phục state.</td>
+                <td class="m-cell"><div class="m-block is-fail">Mất/Lệch</div></td>
+                <td class="m-cell"><div class="m-block is-ok">Đáp ứng</div></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="matrix-legend">
+            <div class="legend-item"><span class="legend-swatch" style="background: #0018A8;"></span>Đáp ứng ở quy mô phân tán</div>
+            <div class="legend-item"><span class="legend-swatch" style="background: #F4F5F7; border: 1px solid #D4D8E0;"></span>Chỉ xử lý một phần</div>
+            <div class="legend-item"><span class="legend-swatch" style="background: #F5E6E6;"></span>Điểm gãy khi gặp Big Data</div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">8</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Nhìn vào bảng đối chiếu này, có thể thấy rõ vì sao kiến trúc web truyền thống (backend ghi thẳng vào một database và chạy batch cuối ngày) không chịu được bài toán Big Data TMĐT. Khi Flash Sale đổ về, DB vừa nghẽn ghi vừa không có log để đọc lại khi sập. Đó là lý do ta phải tách lớp bằng kiến trúc phân tán.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 9: PHẦN 2 — [WHY] VÌ SAO CHỌN KAFKA – SPARK – POSTGRESQL?
+           ======================================================== -->
+      <section class="slide" data-title="Phần 2 — Vì sao chọn Kafka, Spark và PostgreSQL?">
+        <h2 class="slide-title">
+          VÌ SAO CHỌN BỘ BA KAFKA – SPARK – POSTGRESQL?
+        </h2>
+
+        <div class="slide-body">
+          <div class="chevron-list">
+            <div class="chevron-row">
+              <div class="chevron-shape">
+                <div class="chevron-title">Apache Kafka</div>
+                <div class="chevron-role">Lớp tiếp nhận &amp; lưu đệm bền vững</div>
+              </div>
+              <ul class="chevron-points">
+                <li><strong>Tách biệt nguồn và xử lý:</strong> hấp thụ lưu lượng đột biến bằng log phân vùng song song.</li>
+                <li><strong>Lưu bền &amp; phát lại (replay):</strong> sao chép nhiều broker và giữ log theo offset để đọc lại sau sự cố.</li>
+              </ul>
+            </div>
+
+            <div class="chevron-row">
+              <div class="chevron-shape">
+                <div class="chevron-title">Apache Spark</div>
+                <div class="chevron-role">Lớp xử lý luồng có trạng thái</div>
+              </div>
+              <ul class="chevron-points">
+                <li><strong>Tính toán phân tán song song:</strong> xử lý micro-batch trên nhiều node với state khử trùng <span class="mono">event_id</span>.</li>
+                <li><strong>Chịu trễ &amp; tự phục hồi:</strong> hỗ trợ cửa sổ theo <em>event time</em> (Watermark) và khôi phục tiến độ qua Checkpoint.</li>
+              </ul>
+            </div>
+
+            <div class="chevron-row">
+              <div class="chevron-shape">
+                <div class="chevron-title">PostgreSQL</div>
+                <div class="chevron-role">Lớp Sink công bố kết quả ACID</div>
+              </div>
+              <ul class="chevron-points">
+                <li><strong>Chịu được việc chạy lại batch:</strong> hỗ trợ ghi đè giá trị tuyệt đối và sổ kiểm soát tiến độ.</li>
+                <li><strong>Công bố nguyên tử:</strong> giao dịch <span class="mono">COMMIT</span> giúp dashboard không bao giờ đọc phải dữ liệu nửa chừng.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">9</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Mỗi công cụ giải quyết đúng một bài toán Big Data mà hệ thống đơn lẻ không làm nổi: Kafka làm vùng đệm chịu tải và phát lại, Spark xử lý luồng song song có trạng thái và thời gian sự kiện, còn PostgreSQL đảm bảo giao dịch ACID khi công bố ra dashboard. Phần 3 sẽ mổ xẻ từng lớp hoạt động ra sao và lớp sau vá lỗ hổng của lớp trước như thế nào.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 10: PHẦN 3 — KAFKA (1/3) TIẾP NHẬN & PHÂN VÙNG
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Kafka (1/3): Kiến trúc tiếp nhận &amp; phân vùng">
+        <h2 class="slide-title">
+          <span class="t-primary">KAFKA:</span> KIẾN TRÚC TIẾP NHẬN VÀ PHÂN VÙNG CHỊU TẢI
+        </h2>
+
+        <div class="slide-body">
+          <svg viewBox="0 0 1144 265" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Kiến trúc Producer, Topic Partition, Consumer Group và KRaft">
+            <defs>
+              <marker id="arr-k1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <!-- Producer -->
+            <rect x="0" y="72" width="180" height="84" fill="#F4F5F7" stroke="#111111" stroke-width="1.5" />
+            <text x="90" y="106" text-anchor="middle" font-family="Inter, sans-serif" font-size="15.5" font-weight="700" fill="#111111">Sàn TMĐT</text>
+            <text x="90" y="129" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#525866">key = category</text>
+
+            <!-- Topic container -->
+            <rect x="260" y="10" width="530" height="204" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="260" y="10" width="530" height="30" fill="#0018A8" />
+            <text x="525" y="30" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">TOPIC: ECOMMERCE-EVENTS (PHÂN VÙNG THEO DANH MỤC)</text>
+
+            <!-- Partition 0 -->
+            <text x="274" y="77" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#111111">P0</text>
+            <g stroke="#111111" stroke-width="1.2" fill="#F4F5F7">
+              <rect x="306" y="55" width="108" height="36" />
+              <rect x="422" y="55" width="108" height="36" />
+              <rect x="538" y="55" width="114" height="36" />
+              <rect x="660" y="55" width="110" height="36" stroke-dasharray="4 3" fill="#FFFFFF" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="11" fill="#111111" text-anchor="middle">
+              <text x="360" y="77">40: view</text>
+              <text x="476" y="77">41: cart</text>
+              <text x="595" y="77">42: purchase</text>
+              <text x="715" y="77" fill="#525866">electronics</text>
+            </g>
+
+            <!-- Partition 1 -->
+            <text x="274" y="131" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#111111">P1</text>
+            <g stroke="#111111" stroke-width="1.2" fill="#F4F5F7">
+              <rect x="306" y="109" width="108" height="36" />
+              <rect x="422" y="109" width="114" height="36" />
+              <rect x="544" y="109" width="226" height="36" stroke-dasharray="4 3" fill="#FFFFFF" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="11" fill="#111111" text-anchor="middle">
+              <text x="360" y="131">18: view</text>
+              <text x="479" y="131">19: purchase</text>
+              <text x="657" y="131" fill="#525866">apparel &rarr;</text>
+            </g>
+
+            <!-- Partition 2 -->
+            <text x="274" y="185" font-family="JetBrains Mono, monospace" font-size="12" font-weight="600" fill="#111111">P2</text>
+            <g stroke="#111111" stroke-width="1.2" fill="#F4F5F7">
+              <rect x="306" y="163" width="114" height="36" />
+              <rect x="428" y="163" width="342" height="36" stroke-dasharray="4 3" fill="#FFFFFF" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="11" fill="#111111" text-anchor="middle">
+              <text x="363" y="185">55: purchase</text>
+              <text x="599" y="185" fill="#525866">appliances &rarr;</text>
+            </g>
+
+            <!-- Arrows Producer -> Partitions -->
+            <line x1="180" y1="98" x2="258" y2="73" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
+            <line x1="180" y1="114" x2="258" y2="127" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
+            <line x1="180" y1="130" x2="258" y2="181" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
+
+            <!-- Consumer Group -->
+            <rect x="874" y="34" width="270" height="162" fill="#FFFFFF" stroke="#111111" stroke-width="1.5" />
+            <rect x="874" y="34" width="270" height="28" fill="#F4F5F7" stroke="#111111" stroke-width="1.5" />
+            <text x="1009" y="53" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#111111">CONSUMER GROUP / SPARK</text>
+            <rect x="896" y="78" width="226" height="44" fill="#F4F5F7" stroke="#111111" stroke-width="1.2" />
+            <text x="1009" y="105" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#111111">Consumer 0 (đọc P0)</text>
+            <rect x="896" y="136" width="226" height="44" fill="#F4F5F7" stroke="#111111" stroke-width="1.2" />
+            <text x="1009" y="163" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#111111">Consumer 1 (đọc P1, P2)</text>
+
+            <!-- Arrows Partitions -> Consumers -->
+            <line x1="790" y1="73" x2="894" y2="100" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
+            <line x1="790" y1="127" x2="894" y2="152" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
+            <line x1="790" y1="181" x2="894" y2="164" stroke="#111111" stroke-width="1.6" marker-end="url(#arr-k1)" />
+
+            <!-- KRaft bar -->
+            <rect x="260" y="228" width="530" height="32" fill="#F4F5F7" stroke="#D4D8E0" stroke-width="1" />
+            <text x="525" y="249" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#111111">
+              <tspan font-weight="700">KRaft Controller Quorum:</tspan> quản lý metadata topic, partition và leader bằng Raft
+            </text>
+          </svg>
+
+          <div class="split-3">
+            <div class="split-3-col">
+              <div class="split-3-head">Giữ thứ tự phễu chuyển đổi</div>
+              <div class="split-3-text">Phân vùng theo <span class="mono">category</span> / <span class="mono">user_session</span> giữ nguyên chuỗi <span class="mono">view &rarr; cart &rarr; purchase</span>.</div>
+            </div>
+            <div class="split-3-col">
+              <div class="split-3-head">Hấp thụ lưu lượng Flash Sale</div>
+              <div class="split-3-text">Hàng chục nghìn sự kiện TMĐT/giây được ghi và đọc song song trên nhiều partition độc lập.</div>
+            </div>
+            <div class="split-3-col">
+              <div class="split-3-head">Offset khác mã giao dịch</div>
+              <div class="split-3-text">Một đơn <span class="mono">purchase</span> gửi lại sẽ nhận offset mới &mdash; cần <span class="mono">event_id</span> để không đếm đúp GMV.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn: Apache Kafka 4.1 Documentation (KRaft &amp; Partitioning)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">10</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Kafka tổ chức dữ liệu theo Topic chia thành nhiều Partition — mỗi partition là một tệp log nối đuôi có thứ tự. Nhờ đó nhiều producer ghi song song và nhiều consumer đọc song song, chịu tải đột biến rất tốt. Cụm controller KRaft quản lý metadata bằng đồng thuận Raft. Điểm quan trọng cần nhớ: offset chỉ là vị trí trong log, không đại diện cho số giao dịch duy nhất.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 11: PHẦN 3 — KAFKA (2/3) BẢO VỆ DỮ LIỆU KHI LỖI BROKER
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Kafka (2/3): Bảo vệ dữ liệu trước lỗi broker">
+        <h2 class="slide-title">
+          <span class="t-primary">KAFKA:</span> BẢO VỆ DỮ LIỆU TRƯỚC LỖI BROKER
+        </h2>
+
+        <div class="slide-body">
+          <svg viewBox="0 0 1144 215" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ Replication RF=3, ISR, High Watermark và minISR=2">
+            <!-- Broker A (Leader) -->
+            <rect x="0" y="16" width="340" height="122" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="0" y="16" width="340" height="32" fill="#0018A8" />
+            <text x="170" y="37" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">BROKER A · LEADER (ISR)</text>
+            <g stroke="#111111" stroke-width="1.2">
+              <rect x="22" y="68" width="90" height="44" fill="#F4F5F7" />
+              <rect x="120" y="68" width="90" height="44" fill="#F4F5F7" />
+              <rect x="218" y="68" width="98" height="44" fill="#FFFFFF" stroke="#0018A8" stroke-dasharray="4 3" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111" text-anchor="middle">
+              <text x="67" y="95">40: view</text>
+              <text x="165" y="95">41: cart</text>
+              <text x="267" y="95">42: $499</text>
+            </g>
+            <text x="170" y="160" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#111111">LEO = 43 (đơn $499 đã ghi)</text>
+
+            <!-- Broker B (Follower ISR) -->
+            <rect x="402" y="16" width="340" height="122" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="402" y="16" width="340" height="32" fill="#0018A8" />
+            <text x="572" y="37" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">BROKER B · FOLLOWER (ISR)</text>
+            <g stroke="#111111" stroke-width="1.2">
+              <rect x="424" y="68" width="90" height="44" fill="#F4F5F7" />
+              <rect x="522" y="68" width="90" height="44" fill="#F4F5F7" />
+              <rect x="620" y="68" width="98" height="44" fill="#FFFFFF" stroke="#0018A8" stroke-dasharray="4 3" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111" text-anchor="middle">
+              <text x="469" y="95">40: view</text>
+              <text x="567" y="95">41: cart</text>
+              <text x="669" y="95">42: $499</text>
+            </g>
+            <text x="572" y="160" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#111111">LEO = 43 (đã sao chép đơn $499)</text>
+
+            <!-- Broker C (Lagging) -->
+            <rect x="804" y="16" width="340" height="122" fill="#FFFFFF" stroke="#C62828" stroke-width="1.5" />
+            <rect x="804" y="16" width="340" height="32" fill="#C62828" />
+            <text x="974" y="37" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">BROKER C · CHẬM / RỜI ISR</text>
+            <g stroke="#111111" stroke-width="1.2">
+              <rect x="826" y="68" width="90" height="44" fill="#F4F5F7" />
+              <rect x="924" y="68" width="90" height="44" fill="#F4F5F7" />
+              <rect x="1022" y="68" width="98" height="44" fill="#F5E6E6" stroke="#C62828" stroke-dasharray="4 3" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111" text-anchor="middle">
+              <text x="871" y="95">40: view</text>
+              <text x="969" y="95">41: cart</text>
+              <text x="1071" y="95" fill="#C62828">thiếu $499</text>
+            </g>
+            <text x="974" y="160" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#C62828">LEO = 42 (bầu C sẽ mất đơn $499)</text>
+
+            <!-- Config caption -->
+            <rect x="0" y="178" width="1144" height="32" fill="#F4F5F7" />
+            <text x="572" y="199" text-anchor="middle" font-family="Inter, sans-serif" font-size="13.5" fill="#111111">
+              Cấu hình an toàn: <tspan font-family="JetBrains Mono, monospace" font-weight="600">RF = 3 · min.insync.replicas = 2 · acks = all</tspan> &mdash; Consumer chỉ đọc dưới biên <tspan font-weight="700">High Watermark (HW)</tspan>
+            </text>
+          </svg>
+
+          <table class="hairline-table" style="margin-top: 22px;">
+            <thead>
+              <tr>
+                <th style="width: 28%;">Ứng viên bầu Leader mới</th>
+                <th style="width: 44%;">Tình trạng bản ghi đã commit</th>
+                <th style="width: 28%;">Loại bầu &amp; Chính sách</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Replica trong ISR</strong></td>
+                <td>Có đủ toàn bộ bản ghi đã commit dưới HW</td>
+                <td><strong>Clean</strong> (ưu tiên hàng đầu)</td>
+              </tr>
+              <tr>
+                <td><strong>Replica trong ELR (Kafka 4.1)</strong></td>
+                <td>Có đủ phần đã commit dù đã rời khỏi ISR</td>
+                <td><strong>Clean</strong> (tăng độ sẵn sàng an toàn)</td>
+              </tr>
+              <tr>
+                <td><strong>Replica cũ ngoài ISR / ELR</strong></td>
+                <td>Có thể thiếu bản ghi đã trả ACK cho producer</td>
+                <td><span class="hl-accent">Unclean &mdash; Tắt để tránh mất đơn</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn: Apache Kafka 4.1 (KIP-966 Eligible Leader Replicas — ELR)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">11</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Để không mất dữ liệu khi một broker sập, ta cấu hình nhân bản RF=3, min.insync.replicas=2 và acks=all. Bản ghi offset 42 chỉ được coi là commit và đẩy High Watermark lên 43 khi đủ bản sao trong ISR xác nhận. Khi leader sập, Kafka chỉ bầu leader mới từ ISR hoặc ELR (Eligible Leader Replicas trên Kafka 4.1) và tắt bầu unclean để không làm mất đơn hàng đã xác nhận.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 12: PHẦN 3 — KAFKA (3/3) IDEMPOTENCE, RETENTION & GIỚI HẠN
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Kafka (3/3): Chống lặp mạng, đọc lại &amp; giới hạn">
+        <h2 class="slide-title">
+          <span class="t-primary">KAFKA:</span> CHỐNG LẶP MẠNG, ĐỌC LẠI VÀ GIỚI HẠN
+        </h2>
+
+        <div class="slide-body">
+          <div class="panel-label">Cơ chế Producer Idempotence chặn trùng lặp khi retry mạng</div>
+          <svg viewBox="0 0 1144 132" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Luồng Producer Idempotence PID, epoch, sequence">
+            <defs>
+              <marker id="arr-k3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="16" width="248" height="96" fill="#F4F5F7" />
+            <text x="124" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">1. Gửi đơn purchase $499</text>
+            <text x="124" y="80" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#525866">PID=7 · epoch=0 · seq=12</text>
+
+            <line x1="248" y1="64" x2="296" y2="64" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-k3)" />
+
+            <rect x="298" y="16" width="248" height="96" fill="#F4F5F7" />
+            <text x="422" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">2. Leader ghi offset 42</text>
+            <text x="422" y="80" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#C62828">Gói ACK bị mất trên mạng</text>
+
+            <line x1="546" y1="64" x2="594" y2="64" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-k3)" />
+
+            <rect x="596" y="16" width="248" height="96" fill="#F4F5F7" />
+            <text x="720" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">3. Producer tự retry</text>
+            <text x="720" y="80" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#525866">Cùng PID=7 · seq=12</text>
+
+            <line x1="844" y1="64" x2="892" y2="64" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-k3)" />
+
+            <rect x="894" y="16" width="250" height="96" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="894" y="16" width="250" height="28" fill="#0018A8" />
+            <text x="1019" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">KẾT QUẢ</text>
+            <text x="1019" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Chặn ghi lặp đơn $499</text>
+            <text x="1019" y="94" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Không append, trả ACK cũ</text>
+          </svg>
+
+          <div class="split-2">
+            <div class="split-2-col">
+              <div class="split-2-head">Đọc lại đơn hàng sau sự cố (Retention &amp; Replay)</div>
+              <ul class="clean-list">
+                <li>Kafka lưu log giao dịch theo <strong>retention</strong> độc lập với tiến độ đọc của Spark.</li>
+                <li>Retention phải phủ đủ thời gian sửa lỗi để <strong>không bỏ sót đơn Flash Sale</strong> khi Spark chạy lại.</li>
+              </ul>
+            </div>
+            <div class="split-2-col">
+              <div class="split-2-head is-warn">Lỗ hổng Kafka không giải quyết &rarr; Chuyển Spark</div>
+              <ul class="clean-list">
+                <li><strong>Webhook gửi lại cùng <span class="mono">event_id</span>:</strong> tạo phiên gửi mới nên Kafka vẫn append &rarr; <strong>nguy cơ cộng đúp GMV</strong>.</li>
+                <li><strong>Không commit thay PostgreSQL:</strong> Transaction Kafka không kiểm soát được bảng doanh thu ngoài.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">12</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Producer Idempotence nhận diện trùng theo bộ ba PID, epoch và sequence number nên chặn được retry do mất ACK mạng. Tuy nhiên, đây chính là giới hạn của Kafka: nó không hiểu nội dung đơn hàng. Nếu dịch vụ phía nguồn gửi lại một bản ghi mới mang cùng event_id, Kafka vẫn ghi nhận bình thường. Vì vậy khâu khử trùng nghiệp vụ phải giao cho Apache Spark ở bước kế tiếp.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 13: PHẦN 3 — SPARK (1/4) MICRO-BATCH & TIẾP NHẬN
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (1/4): Micro-batch &amp; tiếp nhận từ Kafka">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> MÔ HÌNH MICRO-BATCH VÀ TIẾP NHẬN TỪ KAFKA
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-visual-left">
+            <!-- Left: Micro-batch cycle SVG -->
+            <div>
+              <div class="panel-label">Vòng đời một Micro-batch (Structured Streaming)</div>
+              <svg viewBox="0 0 430 320" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chu trình 4 bước của Micro-batch trong Spark">
+                <defs>
+                  <marker id="arr-s1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+                  </marker>
+                </defs>
+
+                <!-- 1 -->
+                <rect x="16" y="18" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="16" y="18" width="174" height="26" fill="#0018A8" />
+                <text x="103" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 1</text>
+                <text x="103" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Đọc dải offset</text>
+                <text x="103" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">từ các partition Kafka</text>
+
+                <!-- 2 -->
+                <rect x="236" y="18" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="236" y="18" width="174" height="26" fill="#0018A8" />
+                <text x="323" y="36" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 2</text>
+                <text x="323" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Kiểm tra &amp; Tính</text>
+                <text x="323" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">lọc, khử trùng, tính GMV</text>
+
+                <!-- 3 -->
+                <rect x="236" y="176" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="236" y="176" width="174" height="26" fill="#0018A8" />
+                <text x="323" y="194" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 3</text>
+                <text x="323" y="227" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Cập nhật State</text>
+                <text x="323" y="246" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">State Store &amp; Watermark</text>
+
+                <!-- 4 -->
+                <rect x="16" y="176" width="174" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="16" y="176" width="174" height="26" fill="#0018A8" />
+                <text x="103" y="194" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 4</text>
+                <text x="103" y="227" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Ghi Sink &amp; Commit</text>
+                <text x="103" y="246" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">xuất kết quả, lưu tiến độ</text>
+
+                <!-- Cycle arrows -->
+                <line x1="190" y1="60" x2="234" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+                <line x1="323" y1="102" x2="323" y2="174" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+                <line x1="236" y1="218" x2="192" y2="218" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+                <line x1="103" y1="176" x2="103" y2="104" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s1)" />
+
+                <text x="215" y="300" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">
+                  Driver lập lịch batch &middot; Các Executor chạy task song song
+                </text>
+              </svg>
+            </div>
+
+            <!-- Right: 3-level validation table + offset vs event_id -->
+            <div>
+              <div class="panel-label">Ba mức kiểm tra dữ liệu đầu vào từ Kafka</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 24%;">Mức kiểm tra</th>
+                    <th style="width: 44%;">Câu hỏi xác thực</th>
+                    <th style="width: 32%;">Trường trọng tâm</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. Byte</strong></td>
+                    <td>Giải mã chuỗi JSON sự kiện TMĐT được không?</td>
+                    <td><span class="mono">key</span>, <span class="mono">value</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. Cấu trúc</strong></td>
+                    <td><span class="mono">event_type &isin; {view, cart, purchase}</span>, <span class="mono">price &ge; 0</span>?</td>
+                    <td><span class="mono">event_type</span>, <span class="mono">price</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. Hợp đồng</strong></td>
+                    <td>Đủ thông tin tính GMV &amp; phễu theo khung giờ?</td>
+                    <td><span class="mono">event_id</span>, <span class="mono">event_time</span>, <span class="mono">category</span></td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <ul class="clean-list" style="margin-top: 22px;">
+                <li><strong>Tách biệt định danh:</strong> <span class="mono">(topic, partition, offset)</span> chỉ là vị trí log; <span class="mono"><strong>event_id</strong></span> mới định danh giao dịch duy nhất.</li>
+                <li><strong>Tự quản lý tiến độ:</strong> Spark lưu offset vào <strong>Checkpoint riêng</strong>, không phụ thuộc offset commit của Kafka.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn: Apache Spark 4.0.1 Structured Streaming Programming Guide</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">13</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Spark Structured Streaming xem luồng dữ liệu như một bảng tăng dần vô hạn và xử lý theo từng vòng micro-batch. Khi đọc từ Kafka, Spark kiểm tra qua 3 mức từ byte, schema đến hợp đồng nghiệp vụ, và luôn phân biệt rõ offset của Kafka với event_id nghiệp vụ.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 14: PHẦN 3 — SPARK (2/4) KHỬ TRÙNG & TỔNG HỢP STATE
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (2/4): Khử trùng &amp; tổng hợp có trạng thái">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> KHỬ TRÙNG VÀ TỔNG HỢP CÓ TRẠNG THÁI
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-visual-right">
+            <!-- Left: Stateful Deduplication SVG -->
+            <div>
+              <div class="panel-label">Luồng khử trùng &amp; cập nhật trạng thái trong State Store</div>
+              <svg viewBox="0 0 510 300" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ State Store gồm tập event_id và tổng hợp N, GMV, Funnel">
+                <defs>
+                  <marker id="arr-s2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+                  </marker>
+                </defs>
+
+                <!-- Incoming events -->
+                <rect x="0" y="24" width="142" height="248" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
+                <text x="71" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#111111">SỰ KIỆN TMĐT</text>
+                <rect x="12" y="70" width="118" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="71" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">view / cart</text>
+                <rect x="12" y="116" width="118" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="71" y="138" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_42 · $499</text>
+                <rect x="12" y="162" width="118" height="36" fill="#FFFFFF" stroke="#111111" stroke-width="1" />
+                <text x="71" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#111111">ev_43 · $200</text>
+                <rect x="12" y="208" width="118" height="36" fill="#F5E6E6" stroke="#C62828" stroke-width="1" />
+                <text x="71" y="230" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#C62828">ev_42 (lặp)</text>
+
+                <!-- Arrow to State Store -->
+                <line x1="142" y1="148" x2="174" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
+
+                <!-- State Store -->
+                <rect x="176" y="24" width="206" height="248" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+                <rect x="176" y="24" width="206" height="30" fill="#0018A8" />
+                <text x="279" y="44" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">SPARK STATE STORE</text>
+
+                <rect x="188" y="70" width="182" height="76" fill="#F4F5F7" />
+                <text x="279" y="93" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#111111">1. Sổ định danh</text>
+                <text x="279" y="114" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#525866">{ev_42, ev_43}</text>
+                <text x="279" y="134" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Chặn ev_42 gửi lặp</text>
+
+                <rect x="188" y="160" width="182" height="96" fill="#F4F5F7" />
+                <text x="279" y="182" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.8" font-weight="700" fill="#111111">2. Tổng hợp (electronics)</text>
+                <text x="279" y="204" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">Orders = 2</text>
+                <text x="279" y="224" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#111111">GMV = $699</text>
+                <text x="279" y="244" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#525866">Funnel: view&rarr;purchase</text>
+
+                <!-- Arrow to Output -->
+                <line x1="382" y1="148" x2="412" y2="148" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-s2)" />
+
+                <!-- Output -->
+                <rect x="414" y="92" width="96" height="112" fill="#F4F5F7" stroke="#111111" stroke-width="1.4" />
+                <text x="462" y="124" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#111111">Snapshot</text>
+                <text x="462" y="150" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">N = 2</text>
+                <text x="462" y="172" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#111111">GMV $699</text>
+                <text x="462" y="192" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#525866">không đúp</text>
+              </svg>
+            </div>
+
+            <!-- Right: OW p.19 Icon Rows -->
+            <div class="icon-rows">
+              <div class="icon-row">
+                <div class="icon-circle">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2">
+                    <path d="M9 12l2 2 4-4" /><circle cx="12" cy="12" r="9" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="icon-row-title">Khử trùng theo <span class="mono">event_id</span></div>
+                  <div class="icon-row-desc">Dùng <span class="mono">flatMapGroupsWithState</span> hoặc <span class="mono">dropDuplicatesWithinWatermark</span> để <strong>bỏ qua bản gửi lặp</strong> cùng nội dung.</div>
+                </div>
+              </div>
+
+              <div class="icon-row">
+                <div class="icon-circle">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2">
+                    <rect x="3" y="12" width="4" height="8" /><rect x="10" y="7" width="4" height="13" /><rect x="17" y="3" width="4" height="17" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="icon-row-title">Tổng hợp theo khóa cửa sổ</div>
+                  <div class="icon-row-desc">Gom nhóm theo <span class="mono">(window, category)</span> để cập nhật đồng thời <strong>số đơn, GMV và phễu chuyển đổi</strong>.</div>
+                </div>
+              </div>
+
+              <div class="icon-row">
+                <div class="icon-circle">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2">
+                    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="icon-row-title">Phạm vi giữ State hữu hạn</div>
+                  <div class="icon-row-desc">Sổ định danh không lưu vĩnh viễn &mdash; <strong>chống trùng chỉ có hiệu lực trong ngưỡng Watermark</strong> để tránh tràn RAM.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">14</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Để khử trùng nghiệp vụ mà Kafka không làm được, Spark duy trì hai loại state song song trong State Store: sổ các event_id đã thấy và giá trị tổng hợp hiện tại. Khi một sự kiện bị gửi lại với cùng event_id, Spark nhận ra và giữ nguyên tổng thay vì cộng đúp. Tuy nhiên, bộ nhớ không vô hạn nên ta cần cơ chế Watermark ở slide sau để dọn state cũ.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 15: PHẦN 3 — SPARK (3/4) WATERMARK & DỮ LIỆU ĐẾN MUỘN
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (3/4): Xử lý dữ liệu đến muộn bằng Watermark">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> XỬ LÝ SỰ KIỆN ĐẾN MUỘN BẰNG WATERMARK
+        </h2>
+
+        <div class="slide-body">
+          <!-- Timeline SVG -->
+          <svg viewBox="0 0 1144 215" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Trục thời gian Watermark W = Tmax - L nhận đơn trễ trong ngưỡng và lọc đơn quá ngưỡng">
+            <defs>
+              <marker id="arr-wm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <!-- Formula header -->
+            <rect x="0" y="4" width="320" height="36" fill="#F4F5F7" />
+            <text x="160" y="27" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="14" font-weight="600" fill="#111111">Watermark: W = T_max - L</text>
+            <text x="346" y="27" font-family="Inter, sans-serif" font-size="13.5" fill="#525866">Ví dụ minh hoạ ngưỡng trễ cho phép <tspan font-weight="700" fill="#111111">L = 10 phút</tspan></text>
+
+            <!-- Main time axis -->
+            <line x1="40" y1="126" x2="1104" y2="126" stroke="#111111" stroke-width="2" marker-end="url(#arr-wm)" />
+
+            <!-- Window highlight [20:00, 20:05) -->
+            <rect x="178" y="96" width="194" height="30" fill="#0018A8" fill-opacity="0.12" stroke="#0018A8" stroke-width="1.5" />
+            <text x="275" y="116" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#0018A8">Flash Sale [20:00, 20:05)</text>
+
+            <!-- Ticks -->
+            <g stroke="#111111" stroke-width="1.5">
+              <line x1="110" y1="118" x2="110" y2="134" />
+              <line x1="178" y1="118" x2="178" y2="134" />
+              <line x1="372" y1="118" x2="372" y2="134" />
+              <line x1="510" y1="118" x2="510" y2="134" />
+              <line x1="650" y1="118" x2="650" y2="134" />
+              <line x1="940" y1="118" x2="940" y2="134" />
+            </g>
+            <g font-family="JetBrains Mono, monospace" font-size="12" fill="#525866" text-anchor="middle">
+              <text x="110" y="154">19:57</text>
+              <text x="178" y="154">20:00</text>
+              <text x="372" y="154">20:05</text>
+              <text x="510" y="154">20:07</text>
+              <text x="650" y="154">20:10</text>
+              <text x="940" y="154">20:20</text>
+            </g>
+
+            <!-- Accepted late event (arrives at 20:07, W=19:57) -->
+            <circle cx="510" cy="126" r="6" fill="#0018A8" />
+            <line x1="510" y1="120" x2="510" y2="74" stroke="#0018A8" stroke-width="1.5" stroke-dasharray="3 3" />
+            <text x="510" y="66" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#0018A8">Xác nhận trễ lúc 20:07 (W = 19:57) &rarr; ĐƯỢC NHẬN</text>
+            <path d="M510 166 Q 395 204 290 132" fill="none" stroke="#0018A8" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-wm)" />
+            <text x="405" y="198" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">Cộng đúng vào GMV khung Flash Sale [20:00, 20:05)</text>
+
+            <!-- Dropped too-late event (arrives at 20:20, W=20:10) -->
+            <circle cx="940" cy="126" r="6" fill="#C62828" />
+            <line x1="940" y1="120" x2="940" y2="74" stroke="#C62828" stroke-width="1.5" stroke-dasharray="3 3" />
+            <text x="940" y="66" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#C62828">Trễ đến 20:20 (W = 20:10) &rarr; BỊ LỌC</text>
+            <text x="940" y="180" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#C62828">Quá ngưỡng L &rarr; đối soát doanh thu cuối ngày</text>
+          </svg>
+
+          <table class="hairline-table" style="margin-top: 22px;">
+            <thead>
+              <tr>
+                <th style="width: 18%;">Output Mode</th>
+                <th style="width: 40%;">Thời điểm xuất kết quả</th>
+                <th style="width: 18%;">Dọn State</th>
+                <th style="width: 24%;">Phù hợp trong bài toán</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Update</strong></td>
+                <td>Xuất ngay mỗi khi cửa sổ có thay đổi</td>
+                <td><strong>Có</strong></td>
+                <td>Dashboard cập nhật tạm thời</td>
+              </tr>
+              <tr>
+                <td><strong>Append</strong></td>
+                <td>Chỉ xuất một lần sau khi cửa sổ qua Watermark</td>
+                <td><strong>Có</strong></td>
+                <td>Chốt báo cáo cuối cửa sổ</td>
+              </tr>
+              <tr>
+                <td><strong>Complete</strong></td>
+                <td>Xuất lại toàn bộ bảng sau mỗi micro-batch</td>
+                <td>Không</td>
+                <td>Không phù hợp luồng vô hạn</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">15</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Watermark cho phép Spark vừa nhận đơn hàng đến muộn theo event time, vừa có mốc thời gian để giải phóng bộ nhớ state. Với ngưỡng trễ L là 10 phút, sự kiện thuộc khung Flash Sale 20:00–20:05 nhưng 20:07 mới đến (W = 19:57) vẫn được cộng đúng chỗ; còn 20:20 mới đến (W = 20:10) sẽ bị lọc để tránh giữ state vô hạn và chuyển sang đối soát doanh thu cuối ngày.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 16: PHẦN 3 — SPARK (4/4) CHECKPOINT & GIỚI HẠN SINK
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Spark (4/4): Phục hồi bằng Checkpoint &amp; giới hạn Sink">
+        <h2 class="slide-title">
+          <span class="t-primary">SPARK:</span> PHỤC HỒI BẰNG CHECKPOINT VÀ GIỚI HẠN TẠI SINK
+        </h2>
+
+        <div class="slide-body">
+          <div class="panel-label">Điểm sự cố nguy hiểm nhất trong vòng đời Micro-batch</div>
+          <svg viewBox="0 0 1144 134" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Lỗi xảy ra giữa bước Sink ghi thành công và Ghi commit log">
+            <defs>
+              <marker id="arr-cp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+              <marker id="arr-cp-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#C62828" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="24" width="218" height="86" fill="#F4F5F7" />
+            <text x="109" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">1. Ghi offset log</text>
+            <text x="109" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Chốt dải offset của batch</text>
+
+            <line x1="218" y1="67" x2="266" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
+
+            <rect x="268" y="24" width="218" height="86" fill="#F4F5F7" />
+            <text x="377" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">2. Chạy batch</text>
+            <text x="377" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Tính toán &amp; cập nhật state</text>
+
+            <line x1="486" y1="67" x2="534" y2="67" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-cp)" />
+
+            <rect x="536" y="24" width="268" height="86" fill="#F4F5F7" />
+            <text x="670" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">3. Sink ghi GMV thành công</text>
+            <text x="670" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Ghi lô Flash Sale [20:00, 20:05)</text>
+
+            <!-- Failure gap -->
+            <line x1="804" y1="67" x2="924" y2="67" stroke="#C62828" stroke-width="2.2" stroke-dasharray="5 4" marker-end="url(#arr-cp-red)" />
+            <text x="864" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" font-weight="700" fill="#C62828">SẬP TẠI ĐÂY</text>
+            <text x="864" y="92" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" fill="#C62828">Replay batch</text>
+
+            <rect x="926" y="24" width="218" height="86" fill="#FFFFFF" stroke="#C62828" stroke-width="1.5" stroke-dasharray="5 3" />
+            <text x="1035" y="60" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#C62828">4. Ghi commit log</text>
+            <text x="1035" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Chưa kịp ghi hoàn tất</text>
+          </svg>
+
+          <div class="split-2">
+            <div class="split-2-col">
+              <div class="split-2-head">Phục hồi nội bộ của Spark</div>
+              <ul class="clean-list">
+                <li>Thấy có <span class="mono">offset log</span> nhưng chưa có <span class="mono">commit log</span> &rarr; Spark <strong>tự đọc lại đúng dải offset</strong> với phiên bản state cũ.</li>
+                <li>Bật <span class="mono">failOnDataLoss</span> để <strong>dừng ngay</strong> nếu Kafka đã xóa mất segment cần đọc.</li>
+              </ul>
+            </div>
+            <div class="split-2-col">
+              <div class="split-2-head is-warn">Lỗ hổng Spark không giải quyết &rarr; Chuyển Sink</div>
+              <ul class="clean-list">
+                <li><strong>Không rollback được sink ngoài:</strong> <span class="mono">foreachBatch</span> mặc định là <em>at-least-once</em> và sẽ gọi lại batch đã ghi.</li>
+                <li>Nếu sink ghi kiểu cộng dồn hoặc ghi phân tán không nguyên tử sẽ <strong>cộng đúp doanh thu</strong>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">16</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Checkpoint giúp Spark tự phục hồi phép tính bên trong rất tốt: nếu sập giữa bước 3 và bước 4, khi bật lại Spark thấy chưa có commit log nên chạy lại đúng batch đó. Nhưng đây chính là lỗ hổng cuối cùng: Spark không rollback được dữ liệu đã ghi vào PostgreSQL. Nếu PostgreSQL không có cơ chế chống ghi lặp, doanh thu sẽ bị tính hai lần.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 17: PHẦN 3 — GHÉP TOÀN TUYẾN & LUỒNG TRẠNG THÁI
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Ghép toàn tuyến &amp; luồng trạng thái hiển thị">
+        <h2 class="slide-title">
+          GHÉP TOÀN TUYẾN VÀ LUỒNG TRẠNG THÁI HIỂN THỊ
+        </h2>
+
+        <div class="slide-body">
+          <!-- State transition SVG -->
+          <div class="panel-label">Vòng đời trạng thái doanh thu khung Flash Sale <span class="mono">[20:00, 20:05)</span> trên Dashboard</div>
+          <svg viewBox="0 0 1144 128" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chuyển trạng thái PROVISIONAL sang FINAL sau Watermark và Sink COMMIT">
+            <defs>
+              <marker id="arr-st" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <rect x="0" y="18" width="242" height="84" fill="#F4F5F7" />
+            <text x="121" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Sự kiện đến trong cửa sổ</text>
+            <text x="121" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Cập nhật liên tục theo micro-batch</text>
+
+            <line x1="242" y1="60" x2="296" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-st)" />
+
+            <rect x="298" y="18" width="250" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="298" y="18" width="250" height="26" fill="#0018A8" />
+            <text x="423" y="36" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#FFFFFF">PROVISIONAL</text>
+            <text x="423" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Số liệu tạm thời</text>
+            <text x="423" y="89" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Còn tiếp nhận đơn đến muộn</text>
+
+            <line x1="548" y1="60" x2="684" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-st)" />
+            <text x="616" y="45" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#525866">Qua Watermark</text>
+            <text x="616" y="80" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="#525866">&amp; Sink COMMIT</text>
+
+            <rect x="686" y="18" width="250" height="84" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="686" y="18" width="250" height="26" fill="#0018A8" />
+            <text x="811" y="36" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#FFFFFF">FINAL</text>
+            <text x="811" y="69" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Số liệu đã chốt</text>
+            <text x="811" y="89" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Đóng cửa sổ, giải phóng state</text>
+
+            <line x1="936" y1="60" x2="982" y2="60" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-st)" />
+
+            <rect x="984" y="18" width="160" height="84" fill="#F4F5F7" />
+            <text x="1064" y="54" text-anchor="middle" font-family="Inter, sans-serif" font-size="14.5" font-weight="700" fill="#111111">Dashboard</text>
+            <text x="1064" y="78" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Đọc bản công bố</text>
+          </svg>
+
+          <!-- 4-layer config table -->
+          <table class="hairline-table" style="margin-top: 24px;">
+            <thead>
+              <tr>
+                <th style="width: 20%;">Thành phần</th>
+                <th style="width: 48%;">Cấu hình cốt lõi áp dụng</th>
+                <th style="width: 32%;">Cam kết đóng góp</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Nguồn phát</strong></td>
+                <td>Giữ bản chưa ACK, gửi lại giữ nguyên <span class="mono">event_id</span> và nội dung</td>
+                <td>Không mất dữ liệu trước Kafka</td>
+              </tr>
+              <tr>
+                <td><strong>Kafka</strong></td>
+                <td><span class="mono">RF=3, minISR=2, acks=all, idempotence=true</span>, tắt unclean</td>
+                <td>Log bền, đọc lại được (replay)</td>
+              </tr>
+              <tr>
+                <td><strong>Spark</strong></td>
+                <td>1 truy vấn <span class="mono">flatMapGroupsWithState</span>, Watermark, Checkpoint bền</td>
+                <td>Khử trùng, xử lý trễ, phục hồi state</td>
+              </tr>
+              <tr>
+                <td><strong>PostgreSQL</strong></td>
+                <td>Ghi đè giá trị tuyệt đối qua vùng tạm + <span class="mono">COMMIT</span> nguyên tử</td>
+                <td>Không ghi lặp, không thấy nửa batch</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">17</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Khi ghép cả 4 lớp thành một đường ống, người vận hành dashboard sẽ luôn phân biệt được rõ hai trạng thái: PROVISIONAL là số liệu cập nhật tạm thời khi cửa sổ vẫn đang mở, và FINAL là số liệu đã chốt sau khi vượt qua Watermark và được PostgreSQL commit nguyên tử.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 18: PHẦN 3 — SINK (1/2) GHI TUYỆT ĐỐI & 4 BẢNG
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Sink (1/2): Ghi giá trị tuyệt đối &amp; cấu trúc 4 bảng">
+        <h2 class="slide-title">
+          <span class="t-primary">SINK:</span> GHI GIÁ TRỊ TUYỆT ĐỐI VÀ CẤU TRÚC BỐN BẢNG
+        </h2>
+
+        <div class="slide-body">
+          <div class="split-visual-left">
+            <!-- Left: Delta (+) vs Absolute (=) visual comparison -->
+            <div>
+              <div class="panel-label">Vì sao phải ghi đè giá trị tuyệt đối thay vì cộng dồn?</div>
+              <svg viewBox="0 0 430 296" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="So sánh ghi cộng dồn bị sai khi replay với ghi đè giá trị tuyệt đối luôn đúng">
+                <!-- Bad: Delta (+) -->
+                <rect x="0" y="10" width="430" height="126" fill="#F5E6E6" />
+                <text x="20" y="38" font-family="Inter, sans-serif" font-size="13.5" font-weight="700" fill="#C62828">GHI CỘNG DỒN (DELTA +) — PHỒNG GMV KHI REPLAY</text>
+                <text x="20" y="68" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#111111">Batch 2 (lần 1):  GMV = $200 + $499 = $699</text>
+                <text x="20" y="94" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#C62828">Batch 2 (replay): GMV = $699 + $499 = $1,198</text>
+                <text x="20" y="120" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Chạy lại batch làm phồng doanh thu nhóm electronics.</text>
+
+                <!-- Good: Absolute (=) -->
+                <rect x="0" y="158" width="430" height="126" fill="#F4F5F7" />
+                <text x="20" y="186" font-family="Inter, sans-serif" font-size="13.5" font-weight="700" fill="#0018A8">GHI ĐÈ TUYỆT ĐỐI (SNAPSHOT =) — IDEMPOTENT</text>
+                <text x="20" y="216" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#111111">Batch 2 (lần 1):  GMV[20:00, elec] &larr; $699</text>
+                <text x="20" y="242" font-family="JetBrains Mono, monospace" font-size="12.5" fill="#0018A8">Batch 2 (replay): GMV[20:00, elec] &larr; $699</text>
+                <text x="20" y="268" font-family="Inter, sans-serif" font-size="12.5" fill="#525866">Thay thế toàn bộ trạng thái mới của cửa sổ (window, category).</text>
+              </svg>
+            </div>
+
+            <!-- Right: 4 PostgreSQL tables -->
+            <div>
+              <div class="panel-label">Cấu trúc 4 bảng quản lý tại PostgreSQL</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 30%;">Bảng</th>
+                    <th style="width: 24%;">Khóa chính</th>
+                    <th style="width: 46%;">Vai trò</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><span class="mono"><strong>result</strong></span></td>
+                    <td><span class="mono">(G, K)</span></td>
+                    <td>Bảng chính thức hiển thị ra dashboard</td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono"><strong>stage</strong></span></td>
+                    <td><span class="mono">(G, b, K)</span></td>
+                    <td>Vùng ghi tạm song song, chưa hiển thị</td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono"><strong>batch_control</strong></span></td>
+                    <td><span class="mono">(G, b)</span></td>
+                    <td>Sổ theo dõi trạng thái <span class="mono">STAGING / DONE</span></td>
+                  </tr>
+                  <tr>
+                    <td><span class="mono"><strong>registry</strong></span></td>
+                    <td><span class="mono">G</span></td>
+                    <td>Quản lý thế hệ hiển thị hiện hành</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div style="margin-top: 14px; font-size: 13px; color: var(--text-muted);">
+                Ký hiệu: <span class="mono">G</span> thế hệ (generation) &middot; <span class="mono">b</span> batchId &middot; <span class="mono">K</span> khóa thống kê (cửa sổ, danh mục).
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">18</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Nguyên lý đầu tiên để vá lỗ hổng tại Sink là tuyệt đối không ghi kiểu cộng dồn (+), mà luôn ghi đè giá trị tuyệt đối (snapshot) của cả cửa sổ K. Đi kèm với đó là cấu trúc 4 bảng tại PostgreSQL tách bạch rõ vùng ghi tạm (stage), sổ kiểm soát batch (batch_control) và bảng công bố chính thức (result).
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 19: PHẦN 3 — SINK (2/2) CÔNG BỐ NGUYÊN TỬ
+           ======================================================== -->
+      <section class="slide" data-title="Phần 3 — Sink (2/2): Quy trình công bố nguyên tử chống ghi lặp">
+        <h2 class="slide-title">
+          <span class="t-primary">SINK:</span> QUY TRÌNH CÔNG BỐ NGUYÊN TỬ CHỐNG GHI LẶP
+        </h2>
+
+        <div class="slide-body">
+          <div class="panel-label">Quy trình 4 bước trong <span class="mono">foreachBatch(df, batchId)</span></div>
+          <svg viewBox="0 0 1144 150" width="100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="4 bước công bố nguyên tử: Đếm M hàng, Tra batch_control, Ghi stage, Giao dịch COMMIT">
+            <defs>
+              <marker id="arr-p4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#111111" />
+              </marker>
+            </defs>
+
+            <!-- Step 1 -->
+            <rect x="0" y="16" width="248" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="0" y="16" width="248" height="28" fill="#0018A8" />
+            <text x="124" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 1</text>
+            <text x="124" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Tiêu thụ hết batch</text>
+            <text x="124" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Dựng đủ state &amp; đếm số hàng M</text>
+
+            <line x1="248" y1="73" x2="296" y2="73" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-p4)" />
+
+            <!-- Step 2 -->
+            <rect x="298" y="16" width="248" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="298" y="16" width="248" height="28" fill="#0018A8" />
+            <text x="422" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 2</text>
+            <text x="422" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Tra batch_control</text>
+            <text x="422" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Nếu (G, b) đã DONE &rarr; bỏ ghi</text>
+
+            <line x1="546" y1="73" x2="594" y2="73" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-p4)" />
+
+            <!-- Step 3 -->
+            <rect x="596" y="16" width="248" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="596" y="16" width="248" height="28" fill="#0018A8" />
+            <text x="720" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 3</text>
+            <text x="720" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Ghi song song vào stage</text>
+            <text x="720" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" fill="#525866">Task retry chỉ nhận khóa giống hệt</text>
+
+            <line x1="844" y1="73" x2="892" y2="73" stroke="#111111" stroke-width="1.8" marker-end="url(#arr-p4)" />
+
+            <!-- Step 4 -->
+            <rect x="894" y="16" width="250" height="114" fill="#FFFFFF" stroke="#0018A8" stroke-width="1.5" />
+            <rect x="894" y="16" width="250" height="28" fill="#0018A8" />
+            <text x="1019" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">BƯỚC 4 · GIAO DỊCH ACID</text>
+            <text x="1019" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="#111111">Công bố nguyên tử</text>
+            <text x="1019" y="96" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="#525866">Đủ M hàng &rarr; result + DONE + COMMIT</text>
+          </svg>
+
+          <div class="split-2">
+            <div class="split-2-col">
+              <div class="split-2-head">Khi sự cố xảy ra TRƯỚC lúc COMMIT</div>
+              <ul class="clean-list">
+                <li>Giao dịch tự động <strong>rollback</strong>; dữ liệu dở dang chỉ nằm ở <span class="mono">stage</span>.</li>
+                <li>Dashboard không bao giờ hiện nửa danh mục (ví dụ <span class="mono">electronics</span> đã lên còn <span class="mono">apparel</span> chưa).</li>
+              </ul>
+            </div>
+            <div class="split-2-col">
+              <div class="split-2-head">Khi sập SAU COMMIT, TRƯỚC commit log</div>
+              <ul class="clean-list">
+                <li>Spark replay lô Flash Sale để dựng lại state, rồi tra <span class="mono">batch_control</span> thấy đã <span class="mono">DONE</span>.</li>
+                <li>Hệ thống bỏ qua bước ghi &rarr; <strong>GMV và số đơn giữ nguyên chính xác ($699)</strong>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">19</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Đây là quy trình 4 bước khép kín lỗ hổng cuối cùng: các task của Spark chỉ ghi song song vào vùng tạm stage, sau khi đủ M hàng mới chạy đúng một giao dịch ACID duy nhất chuyển sang bảng result, đánh dấu DONE và COMMIT. Nhờ vậy dù lỗi trước hay sau COMMIT, dashboard vẫn luôn nhất quán và không bao giờ cộng lặp.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 20: PHẦN 4 — CẦU NỐI LIVE DEMO (DATASET REES46)
+           ======================================================== -->
+      <section class="slide" data-title="Phần 4 — Kịch bản Live Demo trên tập dữ liệu thật REES46">
+        <h2 class="slide-title">
+          KỊCH BẢN LIVE DEMO TRÊN TẬP DỮ LIỆU THẬT REES46
+        </h2>
+
+        <div class="slide-body">
+          <div class="stat-strip-3">
+            <div class="stat-box">
+              <div class="stat-val">60,000 sự kiện</div>
+              <div class="stat-lbl">Lát cắt từ REES46 (42,4 triệu dòng, 10/2019), 5 danh mục: <strong>94.9%</strong> view &middot; <strong>3.1%</strong> cart &middot; <strong>2.0%</strong> purchase.</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val">9 trường + event_id</div>
+              <div class="stat-lbl">Giữ nguyên <span class="mono">event_time</span>, <span class="mono">event_type</span>, <span class="mono">category_code</span>, <span class="mono">price</span> và gán thêm <span class="mono">event_id</span> duy nhất.</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val">20s &middot; 25s &middot; 2s</div>
+              <div class="stat-lbl">Docker (Kafka&ndash;Spark&ndash;PostgreSQL): cửa sổ <strong>20s</strong>, Watermark <strong>25s</strong>, Micro-batch <strong>2s</strong>, Flash Sale <strong>5x</strong>.</div>
+            </div>
+          </div>
+
+          <div class="num-cols-3">
+            <div class="num-col">
+              <div class="num-col-num">1</div>
+              <div class="num-col-head">Tiêm trùng event_id</div>
+              <div class="num-col-body">
+                Bơm lặp <strong>6 đơn purchase</strong> giữ nguyên <span class="mono">event_id</span> vào Kafka &mdash; kiểm chứng Spark khử trùng, <strong>GMV không cộng đúp</strong>.
+              </div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">2</div>
+              <div class="num-col-head">Tiêm đơn đến muộn</div>
+              <div class="num-col-body">
+                Gửi đồng thời đơn trễ <strong>20s</strong> ($350, trong Watermark) và <strong>120s</strong> ($420, quá hạn) &mdash; kiểm chứng <strong>xếp đúng cửa sổ</strong> &amp; chuyển đối soát.
+              </div>
+            </div>
+            <div class="num-col">
+              <div class="num-col-num">3</div>
+              <div class="num-col-head">Tắt đột ngột Spark</div>
+              <div class="num-col-body">
+                Ngắt Spark (<span class="mono">exit 137</span>) ngay sau PostgreSQL COMMIT rồi tự phục hồi từ Checkpoint &mdash; kiểm chứng <strong>lệch GMV = $0.00</strong>.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-source">Nguồn dữ liệu: REES46 eCommerce Behavior Data from Multi Category Store (Kaggle)</div>
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">20</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Bây giờ nhóm xin phép chuyển sang màn hình Live Demo trực tiếp trên tập 60.000 sự kiện trích từ bộ REES46 (9 trường gốc kèm mã event_id) chạy bằng Docker Compose: cửa sổ 20s, Watermark 25s, micro-batch 2s và chế độ Flash Sale 5x. Nhóm sẽ lần lượt chạy 3 kịch bản lỗi: bơm lặp 6 đơn giữ nguyên event_id, gửi đồng thời đơn trễ 20s ($350) và 120s ($420), và tắt đột ngột Spark ngay sau PostgreSQL COMMIT để kiểm chứng độ lệch GMV luôn bằng $0.00.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 21: PHẦN 4 — ĐÁNH ĐỔI THIẾT KẾ & NGHIỆM THU 5 TIÊU CHÍ
+           ======================================================== -->
+      <section class="slide" data-title="Phần 4 — Đánh đổi thiết kế &amp; Nghiệm thu 5 tiêu chí">
+        <h2 class="slide-title">
+          ĐÁNH ĐỔI THIẾT KẾ VÀ NGHIỆM THU NĂM TIÊU CHÍ ĐỘ TIN CẬY
+        </h2>
+
+        <div class="slide-body">
+          <div class="eval-split">
+            <!-- Left: Design Trade-offs -->
+            <div>
+              <div class="panel-label">Đánh đổi khi chọn ngưỡng trễ Watermark (&Delta;)</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 34%;">Khía cạnh</th>
+                    <th style="width: 33%;">&Delta; lớn (chờ lâu)</th>
+                    <th style="width: 33%;">&Delta; nhỏ (chốt sớm)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Đơn đến muộn</strong></td>
+                    <td>Nhận nhiều hơn</td>
+                    <td>Bỏ qua nhiều hơn</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Bộ nhớ State</strong></td>
+                    <td>Tốn RAM hơn</td>
+                    <td>Nhẹ RAM hơn</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Chốt FINAL</strong></td>
+                    <td>Chốt chậm hơn</td>
+                    <td>Chốt nhanh hơn</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Đối soát bù</strong></td>
+                    <td>Ít cần bù sau</td>
+                    <td>Phải bù nhiều hơn</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <ul class="clean-list" style="margin-top: 20px;">
+                <li><strong>Kafka (<span class="mono">acks=all</span>):</strong> an toàn cao hơn nhưng tăng độ trễ xác nhận ghi.</li>
+                <li><strong>Sink (<span class="mono">stage &rarr; COMMIT</span>):</strong> tăng lượt ghi I/O để đổi lấy công bố nguyên tử.</li>
+              </ul>
+            </div>
+
+            <!-- Right: Verification of the 5 Criteria from Slide 7 -->
+            <div>
+              <div class="panel-label">Nghiệm thu 5 tiêu chí độ tin cậy (từ Slide 7)</div>
+              <table class="hairline-table">
+                <thead>
+                  <tr>
+                    <th style="width: 24%;">Tiêu chí</th>
+                    <th style="width: 60%;">Cơ chế bảo đảm trong kiến trúc</th>
+                    <th style="width: 16%;">Kết quả</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>1. Đầy đủ</strong></td>
+                    <td>Nguồn giữ bản chưa ACK + Kafka <span class="mono">RF=3, ISR/ELR</span> &amp; replay</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>2. Chống trùng</strong></td>
+                    <td>Idempotence + State <span class="mono">event_id</span> + Ghi đè tuyệt đối &amp; Ledger</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>3. Phục hồi</strong></td>
+                    <td>Spark Checkpoint + <span class="mono">stage</span> &amp; giao dịch <span class="mono">COMMIT</span> nguyên tử</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>4. Chịu trễ</strong></td>
+                    <td>Watermark theo <em>event time</em> + đối soát phần quá ngưỡng</td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>5. Kịp thời</strong></td>
+                    <td>Micro-batch cập nhật liên tục, tách rõ <span class="mono">PROVISIONAL / FINAL</span></td>
+                    <td><span class="status-pill">ĐẠT</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="slide-meta">
+          <div class="slide-footer">
+            <span>Nhóm 19 · Xử lý luồng sự kiện TMĐT</span>
+            <span class="page-num">21</span>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Sau phần Live Demo, nhóm tổng kết lại hai điểm quan trọng: thứ nhất là các đánh đổi thiết kế không thể tránh khỏi giữa độ chính xác, tài nguyên RAM và độ trễ; thứ hai là bảng đối chiếu nghiệm thu đủ cả 5 tiêu chí độ tin cậy đã đặt ra ở Slide 7 — chứng minh rằng độ tin cậy toàn tuyến chỉ đạt được khi cả ba mắt xích Kafka, Spark và Sink cùng phối hợp.
+        </aside>
+      </section>
+
+      <!-- ========================================================
+           SLIDE 22: CẢM ƠN & Q&A (ULTRA-MINIMALIST ENDING)
+           ======================================================== -->
+      <section class="slide slide-closing" data-title="Cảm ơn &amp; Q&amp;A">
+        <div class="closing-mark"></div>
+        <h2 class="closing-title">Cảm ơn thầy cô và các bạn<br />đã lắng nghe</h2>
+        <div class="closing-sub">Nhóm 19 &middot; Trường Đại học Khoa học Tự nhiên, ĐHQGHN</div>
+        <div class="closing-qa">Q &amp; A</div>
+
+        <aside class="notes">
+          Phần trình bày của Nhóm 19 xin được kết thúc tại đây. Rất mong nhận được câu hỏi và góp ý từ thầy cô và các bạn.
+        </aside>
+      </section>
+    </main>
+  </div>
+
+  <!-- Subtle keyboard hint -->
+  <div class="hud-hint">&larr; &rarr; chuyển slide · O tổng quan · N ghi chú · F toàn màn hình</div>
+
+  <!-- Speaker Notes Drawer -->
+  <div class="notes-drawer" id="notesDrawer">
+    <div class="notes-drawer-head">Ghi chú thuyết trình (nhấn N để đóng)</div>
+    <div id="notesContent"></div>
+  </div>
+
+  <!-- Overview Grid -->
+  <div class="overview-overlay" id="overviewOverlay">
+    <div class="overview-title">Tổng quan Slide (nhấn Esc để đóng)</div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <script>
+    (function () {
+      const deck = document.getElementById('deck');
+      const slides = Array.from(deck.querySelectorAll('.slide'));
+      const notesDrawer = document.getElementById('notesDrawer');
+      const notesContent = document.getElementById('notesContent');
+      const overviewOverlay = document.getElementById('overviewOverlay');
+      const overviewGrid = document.getElementById('overviewGrid');
+
+      let current = 0;
+
+      function scaleDeck() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const scale = Math.min(vw / 1280, vh / 720);
+        deck.style.transform = `scale(${scale})`;
+      }
+
+      function updateNotes() {
+        const noteEl = slides[current].querySelector('.notes');
+        notesContent.textContent = noteEl ? noteEl.textContent.trim() : 'Không có ghi chú cho slide này.';
+      }
+
+      function goTo(index, pushHash = true) {
+        const next = Math.max(0, Math.min(slides.length - 1, index));
+        slides[current].classList.remove('is-active');
+        current = next;
+        slides[current].classList.add('is-active');
+        updateNotes();
+        if (pushHash) {
+          history.replaceState(null, '', `#/${current + 1}`);
+        }
+        renderOverview();
+      }
+
+      // Auto-sync slide numbers so inserting slides never causes stale page numbers
+      slides.forEach((s, idx) => {
+        const numEl = s.querySelector('.page-num');
+        if (numEl) numEl.textContent = String(idx + 1);
+      });
+
+      function renderOverview() {
+        overviewGrid.innerHTML = '';
+        slides.forEach((s, i) => {
+          const btn = document.createElement('button');
+          btn.className = 'overview-item' + (i === current ? ' is-current' : '');
+          btn.innerHTML = `<div class="ov-num">SLIDE ${i + 1}</div><div class="ov-label">${s.dataset.title || ''}</div>`;
+          btn.addEventListener('click', () => {
+            goTo(i);
+            overviewOverlay.classList.remove('is-open');
+          });
+          overviewGrid.appendChild(btn);
+        });
+      }
+
+      function readHash() {
+        const m = location.hash.match(/^#\/(\d+)$/);
+        if (m) {
+          goTo(parseInt(m[1], 10) - 1, false);
+        } else {
+          goTo(0, false);
+        }
+      }
+
+      window.addEventListener('resize', scaleDeck);
+      window.addEventListener('hashchange', readHash);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault();
+          goTo(current + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          goTo(current - 1);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          goTo(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          goTo(slides.length - 1);
+        } else if (e.key === 'n' || e.key === 'N') {
+          notesDrawer.classList.toggle('is-open');
+        } else if (e.key === 'o' || e.key === 'O') {
+          overviewOverlay.classList.toggle('is-open');
+        } else if (e.key === 'f' || e.key === 'F') {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          } else {
+            document.exitFullscreen().catch(() => {});
+          }
+        } else if (e.key === 'Escape') {
+          notesDrawer.classList.remove('is-open');
+          overviewOverlay.classList.remove('is-open');
+        }
+      });
+
+      // Touch swipe support
+      let touchStartX = null;
+      document.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].clientX;
+      }, { passive: true });
+      document.addEventListener('touchend', (e) => {
+        if (touchStartX === null) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) > 45) {
+          goTo(current + (dx < 0 ? 1 : -1));
+        }
+        touchStartX = null;
+      }, { passive: true });
+
+      scaleDeck();
+      readHash();
+    })();
+  </script>
+</body>
+</html>
