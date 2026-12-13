@@ -998,12 +998,13 @@
     }
 
     .stat-val {
-      font-family: var(--font-display);
-      font-weight: 800;
-      font-size: 36px;
-      line-height: 1.05;
+      font-family: var(--font-body);
+      font-weight: 700;
+      font-size: 26px;
+      line-height: 1.15;
       color: var(--text);
-      letter-spacing: 0.02em;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
     }
 
     .stat-lbl {
@@ -2850,39 +2851,39 @@
         <div class="slide-body">
           <div class="stat-strip-3">
             <div class="stat-box">
-              <div class="stat-val">42 TRIỆU</div>
-              <div class="stat-lbl">Sự kiện / tháng (~5.6 GB) từ sàn TMĐT đa danh mục</div>
+              <div class="stat-val">60,000 sự kiện</div>
+              <div class="stat-lbl">Lát cắt từ REES46 (42,4 triệu dòng, 10/2019), 5 danh mục: <strong>94.9%</strong> view &middot; <strong>3.1%</strong> cart &middot; <strong>2.0%</strong> purchase.</div>
             </div>
             <div class="stat-box">
-              <div class="stat-val">95% · 3% · 2%</div>
-              <div class="stat-lbl">Tỷ lệ thực tế <span class="mono">view · cart · purchase</span> kèm <span class="mono">price</span></div>
+              <div class="stat-val">9 trường + event_id</div>
+              <div class="stat-lbl">Giữ nguyên <span class="mono">event_time</span>, <span class="mono">event_type</span>, <span class="mono">category_code</span>, <span class="mono">price</span> và gán thêm <span class="mono">event_id</span> duy nhất.</div>
             </div>
             <div class="stat-box">
-              <div class="stat-val">DOCKER STACK</div>
-              <div class="stat-lbl">Kafka + Spark Structured Streaming + PostgreSQL + Dashboard</div>
+              <div class="stat-val">20s &middot; 25s &middot; 2s</div>
+              <div class="stat-lbl">Docker (Kafka&ndash;Spark&ndash;PostgreSQL): cửa sổ <strong>20s</strong>, Watermark <strong>25s</strong>, Micro-batch <strong>2s</strong>, Flash Sale <strong>5x</strong>.</div>
             </div>
           </div>
 
           <div class="num-cols-3">
             <div class="num-col">
               <div class="num-col-num">1</div>
-              <div class="num-col-head">Tiêm 5% sự kiện trùng</div>
+              <div class="num-col-head">Tiêm trùng event_id</div>
               <div class="num-col-body">
-                Producer cố tình gửi lặp bản ghi giữ nguyên <span class="mono">event_id</span> &mdash; kiểm chứng <strong>GMV không bị cộng đúp</strong>.
+                Bơm lặp <strong>6 đơn purchase</strong> giữ nguyên <span class="mono">event_id</span> vào Kafka &mdash; kiểm chứng Spark khử trùng, <strong>GMV không cộng đúp</strong>.
               </div>
             </div>
             <div class="num-col">
               <div class="num-col-num">2</div>
-              <div class="num-col-head">Tiêm sự kiện đến muộn</div>
+              <div class="num-col-head">Tiêm đơn đến muộn</div>
               <div class="num-col-body">
-                Trì hoãn đơn trong và ngoài ngưỡng Watermark &mdash; kiểm chứng <strong>xếp đúng cửa sổ</strong> và lọc đơn quá hạn.
+                Gửi đồng thời đơn trễ <strong>20s</strong> ($350, trong Watermark) và <strong>120s</strong> ($420, quá hạn) &mdash; kiểm chứng <strong>xếp đúng cửa sổ</strong> &amp; chuyển đối soát.
               </div>
             </div>
             <div class="num-col">
               <div class="num-col-num">3</div>
               <div class="num-col-head">Tắt đột ngột Spark</div>
               <div class="num-col-body">
-                Dừng tiến trình giữa chừng rồi khởi động lại từ Checkpoint &mdash; kiểm chứng <strong>khớp 100% đối chiếu gốc</strong>.
+                Ngắt Spark (<span class="mono">exit 137</span>) ngay sau PostgreSQL COMMIT rồi tự phục hồi từ Checkpoint &mdash; kiểm chứng <strong>lệch GMV = $0.00</strong>.
               </div>
             </div>
           </div>
@@ -2897,7 +2898,7 @@
         </div>
 
         <aside class="notes">
-          Bây giờ nhóm xin phép chuyển sang màn hình Live Demo trực tiếp trên lát cắt dữ liệu thật của REES46 chạy bằng Docker (Kafka + Spark + PostgreSQL). Nhóm sẽ lần lượt chạy 3 kịch bản tiêm lỗi: gửi trùng 5% sự kiện, trì hoãn sự kiện đến muộn, và tắt đột ngột Spark giữa chừng để đối chiếu kết quả cuối trên dashboard với ground truth.
+          Bây giờ nhóm xin phép chuyển sang màn hình Live Demo trực tiếp trên tập 60.000 sự kiện trích từ bộ REES46 (9 trường gốc kèm mã event_id) chạy bằng Docker Compose: cửa sổ 20s, Watermark 25s, micro-batch 2s và chế độ Flash Sale 5x. Nhóm sẽ lần lượt chạy 3 kịch bản lỗi: bơm lặp 6 đơn giữ nguyên event_id, gửi đồng thời đơn trễ 20s ($350) và 120s ($420), và tắt đột ngột Spark ngay sau PostgreSQL COMMIT để kiểm chứng độ lệch GMV luôn bằng $0.00.
         </aside>
       </section>
 
