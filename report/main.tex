@@ -1,0 +1,124 @@
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=3.0cm,right=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+\usepackage{enumitem}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  citecolor=blue!70!black,
+  urlcolor=blue!70!black,
+  pdftitle={Báo cáo Giữa kỳ - Nhóm 19 - Apache Kafka và Spark},
+  pdfauthor={Nhóm 19 - VNU-HUS}
+}
+
+\definecolor{husblue}{RGB}{0,24,168}
+\definecolor{husred}{RGB}{198,40,40}
+\definecolor{husgray}{RGB}{244,245,247}
+\definecolor{husgreen}{RGB}{27,94,32}
+
+\onehalfspacing
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlength{\headheight}{15pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape\nouppercase{\leftmark}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\captionsetup{font=small,labelfont=bf}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+% ==================== TRANG BÌA ====================
+\begin{titlepage}
+  \begin{tikzpicture}[remember picture,overlay]
+    \draw[line width=0.8pt]
+      ($(current page.north west)+(1.8cm,-1.8cm)$)
+      rectangle
+      ($(current page.south east)+(-1.8cm,1.8cm)$);
+  \end{tikzpicture}
+
+  \centering
+  \vspace*{0.2cm}
+  {\large\bfseries ĐẠI HỌC QUỐC GIA HÀ NỘI\par}
+  \vspace{0.12cm}
+  {\large\bfseries TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN\par}
+
+  \vspace{0.7cm}
+  \includegraphics[width=2.4cm]{images/hus_logo.png}\par
+
+  \vspace{0.8cm}
+  {\LARGE\bfseries BÁO CÁO GIỮA KỲ\par}
+
+  \vspace{0.7cm}
+  {\large\bfseries Đề tài\par}
+  \vspace{0.35cm}
+  {\Large\bfseries Ứng dụng Apache Kafka và Spark trong xử lý luồng sự kiện và đảm bảo độ tin cậy dữ liệu thương mại điện tử theo thời gian thực\par}
+
+  \vspace{0.9cm}
+  \begin{tabular}{rl}
+    \textbf{Giảng viên hướng dẫn:} & Nguyễn Thị Bích Thuỷ \\[4pt]
+    \textbf{Nhóm thực hiện:}       & Nhóm 19 \\
+  \end{tabular}
+
+  \vspace{0.65cm}
+  \begin{tabular}{|l|c|p{6.1cm}|}
+    \hline
+    \multicolumn{1}{|c|}{\textbf{Họ và tên}} & \textbf{Mã số SV} & \multicolumn{1}{c|}{\textbf{Phân công chính}} \\
+    \hline
+    Nguyễn Lê Tùng Dương & 23001512 & Kiến trúc tổng thể, Apache Kafka \& Tích hợp \\
+    \hline
+    Phan Đình Thái Bảo   & 22001547 & PostgreSQL Sink, Đánh giá \& Live Demo \\
+    \hline
+    Chử Văn Hiệp         & 22001576 & Apache Spark Structured Streaming \\
+    \hline
+    Trần Thị Quỳnh Trang & 23000163 & Đặt vấn đề Big Data \& Bài toán TMĐT \\
+    \hline
+  \end{tabular}
+
+  \vfill
+  {\normalsize Hà Nội, tháng 12 năm 2026\par}
+  \vspace*{0.25cm}
+\end{titlepage}
+
+% ==================== MỤC LỤC & DANH MỤC ====================
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\clearpage
+
+% ==================== NỘI DUNG CHÍNH ====================
+\pagenumbering{arabic}
+\input{chapters/chuong1}
+\input{chapters/chuong2}
+\input{chapters/chuong3}
+\input{chapters/chuong4}
+\input{chapters/chuong5}
+\input{chapters/chuong6}
+\input{chapters/tailieu}
+
+\end{document}

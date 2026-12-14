@@ -1,0 +1,43 @@
+\chapter{Big Data và thách thức dữ liệu thương mại điện tử}
+
+\section{Bối cảnh Big Data theo chuẩn NIST}
+
+\subsection{Bốn đặc trưng cốt lõi của Big Data}
+Theo chuẩn khung tương tác dữ liệu lớn của Viện Tiêu chuẩn và Công nghệ Quốc gia Hoa Kỳ (\textit{NIST SP 1500-1r2}), Big Data được định nghĩa là những tập dữ liệu có các đặc trưng vượt quá khả năng lưu trữ, xử lý và phân tích của kiến trúc đơn lẻ truyền thống, đòi hỏi kiến trúc phân tán có khả năng mở rộng ngang. NIST khái quát bốn đặc trưng cốt lõi:
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Khối lượng (\textit{Volume}):} Quy mô dữ liệu tích lũy lớn từ hàng chục triệu đến hàng tỷ bản ghi, đòi hỏi cơ chế lưu trữ và tính toán song song trên nhiều nút.
+  \item \textbf{Tốc độ (\textit{Velocity}):} Dữ liệu phát sinh liên tục theo từng giây và yêu cầu được tiếp nhận, tổng hợp gần như ngay lập tức thay vì chờ gom lô cuối ngày.
+  \item \textbf{Tính biến thiên (\textit{Variability}):} Lưu lượng và tốc độ đến của dữ liệu thay đổi đột ngột theo thời điểm (ví dụ các khung giờ khuyến mãi, Flash Sale tăng gấp 5--50 lần so với ngày thường), kèm theo sự không ổn định của độ trễ mạng.
+  \item \textbf{Tính đa dạng (\textit{Variety}):} Dữ liệu có thể đến từ nhiều nguồn và định dạng khác nhau (có cấu trúc, bán cấu trúc JSON/CSV, hoặc phi cấu trúc).
+\end{itemize}
+
+Trong phạm vi đề tài xử lý luồng sự kiện thương mại điện tử (TMĐT), ba đặc trưng được tập trung giải quyết trực tiếp là \textbf{Tốc độ (\textit{Velocity})} (giám sát doanh thu gần thời gian thực), \textbf{Tính biến thiên (\textit{Variability})} (hấp thụ tải đột biến Flash Sale, đơn đến muộn và gửi lặp), và \textbf{Khối lượng (\textit{Volume})} (quy mô hàng chục triệu bản ghi trên tập dữ liệu thực tế REES46). Riêng \textbf{Tính đa dạng (\textit{Variety})} không phải trọng tâm do luồng đầu vào là sự kiện bán cấu trúc JSON đồng nhất, song hệ thống vẫn thực thi kiểm định lược đồ (\textit{schema validation}) và lọc bản ghi lỗi ngay đầu vào lớp xử lý.
+
+\subsection{Nhu cầu giám sát thời gian thực trong thương mại điện tử}
+Trong hoạt động bán lẻ trực tuyến hiện đại, bộ phận vận hành cần quan sát diễn biến bán hàng ngay khi chiến dịch đang diễn ra. Một ví dụ điển hình là \textit{Shopify Live Map} trong các đợt \textit{Black Friday / Cyber Monday}, nơi hàng chục nghìn sự kiện mua sắm mỗi giây được tổng hợp liên tục lên bảng điều khiển (\textit{dashboard}) để theo dõi lưu lượng truy cập, số đơn hàng và tổng doanh thu. Giá trị sử dụng của bảng điều khiển phụ thuộc đồng thời vào hai yếu tố: \textbf{độ trễ thấp} để phản ứng kịp thời và \textbf{độ tin cậy cao} để không ra quyết định sai dựa trên số liệu lệch.
+
+\section{Các thách thức phân tán và câu hỏi nghiên cứu}
+
+\subsection{Bốn khó khăn cốt lõi khi xử lý luồng phân tán}
+Khi mở rộng hệ thống từ một máy chủ đơn lẻ sang nhiều thành phần phân tán (nguồn phát, lớp lưu đệm, cụm xử lý và cơ sở dữ liệu đầu ra), dữ liệu đi qua nhiều ranh giới mạng độc lập và tất yếu đối mặt với bốn nhóm sự cố:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Mất dữ liệu:} Quá tải kết nối, nghẽn đĩa hoặc sập máy chủ trung gian làm rớt sự kiện hợp lệ, dẫn tới hụt doanh thu.
+  \item \textbf{Trùng lặp dữ liệu:} Mất gói xác nhận (\texttt{ACK}) trên mạng hoặc dịch vụ nguồn (\textit{webhook}) gửi lại cùng một giao dịch khiến doanh thu bị cộng đúp.
+  \item \textbf{Sự kiện đến muộn và đảo thứ tự:} Độ trễ mạng hoặc cổng thanh toán xác nhận chậm làm đơn hàng phát sinh ở khung giờ trước nhưng tới hệ thống ở khung giờ sau, gây lệch sổ giữa các khung thời gian.
+  \item \textbf{Sập tiến trình giữa chừng:} Nút tính toán dừng đột ngột sau khi đã ghi một phần hoặc toàn bộ kết quả nhưng chưa kịp lưu dấu hoàn tất tiến độ, làm lần khởi động lại có nguy cơ bỏ sót hoặc ghi lặp.
+\end{enumerate}
+
+\subsection{Câu hỏi nghiên cứu trung tâm}
+Đặt bốn thách thức kỹ thuật trên vào bối cảnh giờ cao điểm Flash Sale của sàn TMĐT, đề tài tập trung giải quyết câu hỏi nghiên cứu trung tâm sau:
+
+\begin{quote}
+\itshape ``Làm thế nào để nền tảng thương mại điện tử xử lý hàng chục triệu sự kiện liên tục theo thời gian thực mà không làm sai lệch số liệu doanh thu khi xảy ra lỗi mạng, gửi lại hoặc sập hệ thống?''
+\end{quote}
+
+\section{Mục tiêu, phạm vi và cấu trúc báo cáo}
+Mục tiêu của báo cáo là phân tích rõ cơ chế hoạt động, giới hạn bảo đảm và cách phối hợp có kỷ luật giữa \textbf{Apache Kafka}, \textbf{Apache Spark Structured Streaming} và \textbf{PostgreSQL ACID Sink} nhằm đạt ngữ nghĩa kết quả \textit{end-to-end exactly-once} cho bài toán giám sát TMĐT; đồng thời kiểm chứng trực tiếp thiết kế bằng hệ thống \textbf{Live Demo chạy thật trên Docker Compose} với tập dữ liệu thực tế \textbf{REES46}.
+
+Phạm vi nghiệp vụ tập trung vào luồng sự kiện hành vi mua sắm (\texttt{view}, \texttt{cart}, \texttt{purchase}) để tính ba chỉ số vận hành cốt lõi theo cửa sổ thời gian: \textbf{Số giao dịch (\textit{Orders})}, \textbf{Tổng doanh thu (\textit{GMV})} và \textbf{Tỷ lệ chuyển đổi (\textit{Funnel})}. Các nghiệp vụ hoàn tiền, thanh toán từng phần và quyết toán kế toán cuối kỳ nằm ngoài phạm vi báo cáo.
+
+Báo cáo được tổ chức thành 6 chương: Chương 1 đặt bối cảnh Big Data và bài toán; Chương 2 chuẩn hóa tập dữ liệu REES46, tiêu chí độ tin cậy và cơ sở chọn công nghệ; Chương 3 phân tích Apache Kafka; Chương 4 phân tích Apache Spark Structured Streaming; Chương 5 trình bày kiến trúc toàn tuyến, thiết kế Sink nguyên tử và kết quả thực nghiệm Live Demo; Chương 6 kết luận và nêu điều kiện áp dụng.

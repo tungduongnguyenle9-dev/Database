@@ -1,0 +1,120 @@
+\chapter{Bài toán xử lý luồng sự kiện TMĐT tin cậy và cơ sở chọn công nghệ}
+
+\section{Bài toán nghiệp vụ và tập dữ liệu thực tế REES46}
+
+\subsection{Tập dữ liệu REES46 và chuẩn hóa định danh \texttt{event\_id}}
+Để bảo đảm tính thực tiễn thay vì chỉ dùng ví dụ giả định, đề tài sử dụng tập dữ liệu công khai \textbf{REES46 eCommerce Behavior Data from Multi Category Store} (Kaggle, tháng 10/2019), gồm khoảng \textbf{42,4 triệu sự kiện} (\textasciitilde 5,6 GB) thu thập từ một sàn thương mại điện tử đa danh mục.
+
+Trong bản thực nghiệm trực tuyến (\textit{Live Demo}), nhóm trích xuất lát cắt gồm \textbf{60.000 sự kiện} thuộc 5 danh mục sản phẩm chính, giữ nguyên tỷ lệ phân bố hành vi thực tế:
+\begin{itemize}[leftmargin=1.4em]
+  \item \texttt{view} (xem sản phẩm): 56.929 sự kiện (\textbf{94,9\%});
+  \item \texttt{cart} (thêm vào giỏ hàng): 1.867 sự kiện (\textbf{3,1\%});
+  \item \texttt{purchase} (thanh toán thành công): 1.204 sự kiện (\textbf{2,0\%}).
+\end{itemize}
+
+Tập dữ liệu gốc REES46 gồm 9 trường (\texttt{event\_time}, \texttt{event\_type}, \texttt{product\_id}, \texttt{category\_id}, \texttt{category\_code}, \texttt{brand}, \texttt{price}, \texttt{user\_id}, \texttt{user\_session}) nhưng chưa có khóa định danh duy nhất cho từng sự kiện. Do đó, nhóm xây dựng bước tiền xử lý (\texttt{prepare\_data.py}) để gán thêm trường thứ 10 là \textbf{\texttt{event\_id}} sinh tất định (ví dụ \texttt{ev\_000001\_a4b3ea}). Hợp đồng dữ liệu quy định mỗi sự kiện nghiệp vụ giữ nguyên \texttt{event\_id}, \texttt{event\_time} (chuẩn hóa UTC) và \texttt{price} xuyên suốt mọi lần gửi lại.
+
+\subsection{Ba chỉ tiêu đầu ra theo cửa sổ thời gian}
+Gọi $E_{w,c}$ là tập các sự kiện hợp lệ và \textbf{duy nhất theo \texttt{event\_id}} có thời điểm phát sinh (\texttt{event\_time}) thuộc cửa sổ không chồng lấn $w = [t_0, t_1)$ và danh mục $c$. Ba chỉ tiêu đầu ra cần công bố theo thời gian thực là:
+\[
+  \text{Orders}_{w,c} = \bigl|\{e \in E_{w,c} : e.\text{type}=\text{purchase}\}\bigr|, \qquad
+  \text{GMV}_{w,c} = \sum_{\substack{e \in E_{w,c} \\ e.\text{type}=\text{purchase}}} e.\text{price},
+\]
+\[
+  \text{Funnel}_{w,c} = \frac{\text{Orders}_{w,c}}{\text{Views}_{w,c}} \times 100\%, \qquad
+  \text{với } \text{Views}_{w,c} = \bigl|\{e \in E_{w,c} : e.\text{type}=\text{view}\}\bigr|.
+\]
+Việc định nghĩa trên tập hợp duy nhất $E_{w,c}$ có ý nghĩa trực tiếp: bản ghi gửi lặp mang cùng \texttt{event\_id} không được làm tăng số phần tử của tập, nhờ đó \textbf{GMV} không bị cộng đúp.
+
+\section{Phân tích nguyên nhân sai lệch doanh thu}
+Xét hai ranh giới phổ biến nhất gây sai lệch trong luồng sự kiện TMĐT (Hình~\ref{fig:dup-boundaries}):
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Ranh giới Nguồn $\rightarrow$ Kafka (mất \texttt{ACK} hoặc gửi lại):} Khi Kafka đã ghi đơn \texttt{purchase} trị giá \$499 nhưng gói \texttt{ACK} bị mất trên đường truyền, phía nguồn gửi lại bản ghi. Nếu hệ thống đồng nhất số gói tin truyền với số đơn hàng, GMV sẽ bị phồng thành \$998.
+  \item \textbf{Ranh giới Spark $\rightarrow$ Sink (sập sau \texttt{COMMIT}):} Khi PostgreSQL đã ghi xong kết quả của một micro-batch nhưng Spark dừng đột ngột trước khi lưu dấu hoàn tất vào Checkpoint, lần khởi động lại sẽ xử lý lại (\textit{replay}) đúng batch đó. Nếu Sink cộng dồn mà không nhận diện batch đã xong, doanh thu bị cộng lặp lần thứ hai.
+  \item \textbf{Đơn đến muộn:} Nếu đơn mua lúc \texttt{20:04:50} nhưng tới hệ thống lúc \texttt{20:05:20}, cách gom theo thời điểm ghi DB sẽ làm hụt doanh thu khung \texttt{[20:00, 20:05)} và cộng nhầm sang khung \texttt{[20:05, 20:10)} (\textit{lệch sổ}).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=husblue, rounded corners=2pt, fill=husgray, text width=14.2cm, inner sep=6pt, font=\small, anchor=north west},
+  warn/.style={draw=husred, rounded corners=2pt, fill=red!5, text width=14.2cm, inner sep=6pt, font=\small, anchor=north west},
+  lbl/.style={font=\small\bfseries, anchor=north west},
+  arr/.style={-{Latex[length=2.5mm]}, thick, draw=husblue!80!black}
+]
+  \node[lbl] (t1) at (0,0) {(a) Ranh giới Nguồn $\rightarrow$ Kafka: mất ACK hoặc webhook gửi lại};
+  \node[box] (a1) at ([yshift=-0.12cm]t1.south west)
+    {\textbf{1. Gửi và ghi:} Sàn TMĐT gửi đơn \texttt{ev\_42} (\$499) $\rightarrow$ Kafka ghi vào \texttt{offset 42}, nhưng gói \texttt{ACK} bị mất.};
+  \node[warn] (a2) at ([yshift=-0.38cm]a1.south west)
+    {\textbf{2. Gửi lại:} Nguồn/webhook gửi lại cùng \texttt{ev\_42}. Nếu không khử trùng theo \texttt{event\_id}, GMV bị cộng đúp thành \$998.};
+  \draw[arr] (a1.south) -- (a2.north);
+
+  \node[lbl] (t2) at ([yshift=-0.55cm]a2.south west) {(b) Ranh giới Spark $\rightarrow$ Sink: sập sau khi PostgreSQL đã COMMIT};
+  \node[box] (b1) at ([yshift=-0.12cm]t2.south west)
+    {\textbf{1. Ghi và sập:} Spark ghi batch $b$ xuống PostgreSQL thành công (\texttt{COMMIT}), nhưng dừng đột ngột trước khi ghi \texttt{commit log} vào Checkpoint.};
+  \node[warn] (b2) at ([yshift=-0.38cm]b1.south west)
+    {\textbf{2. Replay sau phục hồi:} Spark bật lại và chạy lại batch $b$. Nếu Sink không kiểm soát lũy đẳng, toàn bộ batch bị ghi lặp lần 2.};
+  \draw[arr] (b1.south) -- (b2.north);
+\end{tikzpicture}
+\caption{Hai ranh giới chính có thể gây cộng đúp doanh thu GMV trong hệ thống xử lý luồng TMĐT.}
+\label{fig:dup-boundaries}
+\end{figure}
+
+\section{Ba mức bảo đảm và năm tiêu chí độ tin cậy}
+Theo chuẩn phân loại ngữ nghĩa xử lý luồng (\textit{Delivery Semantics}) trong tài liệu Apache Kafka, Apache Spark và sách \textit{Designing Data-Intensive Applications} (Martin Kleppmann), có ba mức bảo đảm:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{At-most-once:} Mỗi sự kiện tạo tối đa một tác động — nhanh nhưng có thể bỏ sót đơn.
+  \item \textbf{At-least-once:} Cho phép gửi lại và xử lý lại nên không mất đơn, nhưng có thể tính lặp.
+  \item \textbf{Exactly-once (Mục tiêu kết quả của đề tài):} Không đòi hỏi mạng chỉ truyền đúng một gói tin, mà đòi hỏi \textbf{mỗi giao dịch hợp lệ tạo đúng một đóng góp duy nhất vào kết quả cuối cùng} trên Dashboard, kể cả khi phải gửi lại hoặc phục hồi sau sự cố.
+\end{itemize}
+
+Để đạt mục tiêu kết quả đó, nhóm tổng hợp năm tiêu chí độ tin cậy \textbf{R1--R5} (Bảng~\ref{tab:r1r5}) làm khung thiết kế và nghiệm thu xuyên suốt báo cáo.
+
+\begin{table}[H]
+\centering
+\caption{Năm tiêu chí độ tin cậy (R1--R5) cho bài toán thống kê TMĐT thời gian thực.}
+\label{tab:r1r5}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y Y}
+\toprule
+Tiêu chí & Ý nghĩa nghiệp vụ & Tình huống sự cố cần kiểm chứng \\
+\midrule
+R1. Đầy đủ & Không làm mất sự kiện hợp lệ; còn log để gửi hoặc đọc lại. & Quá tải Flash Sale, lỗi broker Kafka, sập tiến trình xử lý. \\
+R2. Chống trùng & Truyền lại hay chạy lại batch không cộng đúp Orders và GMV. & Mất \texttt{ACK}, webhook gửi lặp cùng \texttt{event\_id}, replay batch. \\
+R3. Phục hồi & Sập giữa chừng vẫn tự khôi phục đúng tiến độ và kết quả đầu ra. & Spark dừng đột ngột ngay sau khi PostgreSQL đã \texttt{COMMIT}. \\
+R4. Chịu trễ & Nhận đơn đến muộn trong ngưỡng và tách phần quá hạn sang đối soát. & Xác nhận thanh toán trễ (trong và ngoài ngưỡng Watermark). \\
+R5. Kịp thời & Cập nhật gần thời gian thực, tách rõ trạng thái tạm thời (\texttt{PROVISIONAL}) và đã chốt (\texttt{FINAL}). & Lưu lượng biến động Flash Sale cần quan sát liên tục theo từng giây. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Điểm gãy của hệ truyền thống và cơ sở chọn bộ ba công nghệ}
+
+\subsection{Vì sao kiến trúc truyền thống thất bại trước Big Data?}
+Kiến trúc web truyền thống (\textbf{1 DB đơn lẻ + Cron Batch} tổng hợp định kỳ) bộc lộ năm điểm gãy rõ rệt trước bài toán TMĐT thời gian thực (Bảng~\ref{tab:legacy-vs-modern}).
+
+\begin{table}[H]
+\centering
+\caption{So sánh kiến trúc truyền thống (1 DB + Cron Batch) với kiến trúc Kafka--Spark--PostgreSQL.}
+\label{tab:legacy-vs-modern}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y c c}
+\toprule
+Tình huống Big Data & Điểm gãy của hệ thống truyền thống & Hệ thường & Kafka--Spark \\
+\midrule
+Lưu lượng tăng 10x--50x & Ghi thẳng vào 1 DB gây nghẽn kết nối, quá tải đĩa và rớt sự kiện. & Quá tải & Đáp ứng \\
+Giám sát thời gian thực & Cron batch gom cuối giờ/cuối ngày, độ trễ quá lớn để vận hành. & Trễ lớn & Đáp ứng \\
+Mất ACK / gửi lại & Không có bộ khử trùng theo luồng, dễ cộng đúp doanh thu. & Cộng lặp & Đáp ứng \\
+Đơn đến muộn & Tính theo giờ ghi DB thay vì giờ mua, gây lệch sổ khung giờ. & Lệch sổ & Đáp ứng \\
+Sập máy giữa chừng & Không có log phân vùng để phát lại và không có checkpoint phục hồi state. & Mất / Lệch & Đáp ứng \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Cơ sở lựa chọn bộ ba Apache Kafka -- Apache Spark -- PostgreSQL}
+Không có một công cụ đơn lẻ nào tự giải quyết toàn bộ chuỗi bảo đảm từ nguồn tới màn hình hiển thị. Nhóm lựa chọn tách thành ba lớp chuyên biệt bổ trợ lẫn nhau:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Apache Kafka (Lớp tiếp nhận \& lưu đệm bền vững):} Tách biệt nguồn phát với lớp xử lý, hấp thụ tải đột biến bằng log phân vùng song song, sao chép nhiều broker và giữ log theo \texttt{offset} để đọc lại sau sự cố.
+  \item \textbf{Apache Spark Structured Streaming (Lớp xử lý luồng có trạng thái):} Tính toán song song theo micro-batch, giữ trạng thái khử trùng nghiệp vụ theo \texttt{event\_id}, hỗ trợ cửa sổ theo \texttt{event\_time} (Watermark) và tự phục hồi bằng Checkpoint.
+  \item \textbf{PostgreSQL (Lớp Sink ghi kết quả ACID):} Hỗ trợ ghi đè giá trị tuyệt đối, sổ kiểm soát tiến độ \texttt{batch\_control} và giao dịch \texttt{COMMIT} nguyên tử giúp Dashboard không bao giờ đọc phải dữ liệu nửa chừng hay bị ghi lặp khi Spark replay.
+\end{enumerate}

@@ -1,0 +1,91 @@
+\chapter{Apache Spark trong xử lý luồng, khử trùng và phục hồi}
+
+\section{Kiến trúc cụm và mô hình xử lý Micro-batch}
+
+\subsection{Driver, Executor và phân phối tác vụ}
+Một ứng dụng Apache Spark gồm tiến trình điều phối (\textbf{Driver}) lập kế hoạch thực thi và các tiến trình thực thi phân tán (\textbf{Executor}) chạy trên các nút công nhân (\textit{Worker Node}), do \textit{Cluster Manager} cấp phát tài nguyên (Hình~\ref{fig:spark-cluster}). Công việc được chia nhỏ thành các \textit{task} xử lý song song theo từng \textit{stage}; các phép toán tổng hợp theo khóa đòi hỏi bước xáo trộn dữ liệu qua mạng (\textit{shuffle}) để đưa các bản ghi cùng nhóm (\texttt{window, category\_code}) về cùng một nơi xử lý.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\textwidth]{images/spark_cluster.png}
+\caption{Các thành phần và quan hệ điều phối trong cụm Apache Spark (Nguồn: Apache Spark Documentation, Apache License 2.0).}
+\label{fig:spark-cluster}
+\end{figure}
+
+\subsection{Structured Streaming và mô hình Micro-batch}
+\textit{Spark Structured Streaming} coi luồng dữ liệu đang tới như một bảng đầu vào không giới hạn (\textit{Unbounded Input Table}): mỗi lô dữ liệu mới trong chu kỳ \textit{trigger} (trong demo là \textbf{2 giây}) được xử lý tăng dần để cập nhật bảng kết quả (Hình~\ref{fig:spark-streaming}). So với xử lý từng bản ghi rời rạc, mô hình \textbf{micro-batch} đạt độ trễ gần thời gian thực (vài giây) đồng thời tận dụng tối đa cơ chế xử lý song song, ghi trạng thái theo phiên bản và đọc lại theo dải \texttt{offset} khi gặp sự cố.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{images/spark_streaming_model.png}
+\caption{Mô hình lập trình Structured Streaming cập nhật tăng dần bảng kết quả theo từng trigger (Nguồn: Apache Spark Documentation, Apache License 2.0).}
+\label{fig:spark-streaming}
+\end{figure}
+
+\section{Tiếp nhận từ Kafka và khử trùng có trạng thái}
+
+\subsection{Kiểm định cấu trúc đầu vào và tự quản lý Offset}
+Khi đọc từ Kafka, Spark nhận cột \texttt{value} ở dạng byte nhị phân và giải mã sang cấu trúc 10 trường có kiểu dữ liệu tường minh (\texttt{event\_id}, \texttt{event\_time}, \texttt{event\_type}, \texttt{category\_code}, \texttt{price}\dots). Trước khi tính toán, tầng lọc bắt buộc loại bỏ bản ghi thiếu định danh, sai định dạng thời gian hoặc có \texttt{price < 0} để bảo vệ mốc Watermark khỏi giá trị thời gian tương lai sai lệch.
+
+Về tiến độ đọc, Spark Kafka source \textbf{tự quản lý dải \texttt{offset} của từng partition trong Checkpoint riêng}, không phụ thuộc vào cơ chế \texttt{auto-commit} của Kafka Consumer thông thường.
+
+\subsection{Khử trùng theo \texttt{event\_id} và tổng hợp có trạng thái}
+Khác với xử lý dữ liệu tĩnh, bản sao của một sự kiện có thể đến ở một micro-batch muộn hơn sau khi batch chứa bản gốc đã kết thúc. Do đó Spark duy trì hai loại bộ nhớ trạng thái (\textit{State Store}) xuyên suốt các trigger:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Trạng thái nhận diện trùng lặp:} Bằng toán tử\\ \texttt{dropDuplicatesWithinWatermark(["event\_id"])}, Spark lưu các \texttt{event\_id} đã gặp trong cửa sổ hiệu lực của Watermark. Khi dịch vụ nguồn hoặc \textit{webhook} gửi lặp lại cùng một đơn hàng (khác \texttt{offset} Kafka nhưng trùng \texttt{event\_id}), Spark chặn ngay tại bước này, bảo đảm không cộng đúp vào chỉ tiêu \textit{Orders} và \textit{GMV}.
+  \item \textbf{Trạng thái tổng hợp cửa sổ:} Gom nhóm theo \texttt{groupBy(window("event\_time", \allowbreak WINDOW\_DURATION), "category\_code")} để duy trì tích lũy 4 giá trị (\texttt{views}, \texttt{carts}, \texttt{orders}, \texttt{gmv}) cho từng cặp (khung giờ, danh mục), minh họa tổng quát như Hình~\ref{fig:spark-window}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{images/spark_window_agg.png}
+\caption{Minh họa tổng hợp có trạng thái theo cửa sổ thời gian sự kiện trong Apache Spark (Nguồn: Apache Spark Documentation, Apache License 2.0).}
+\label{fig:spark-window}
+\end{figure}
+
+\section{Xử lý dữ liệu đến muộn bằng Event-time và Watermark}
+
+\subsection{Phân biệt \texttt{event\_time} với \texttt{processing\_time}}
+Trong thương mại điện tử, \textbf{\texttt{event\_time}} là thời điểm khách hàng thực hiện hành vi trên sàn (ví dụ \texttt{20:04:50}), còn \textbf{\texttt{processing\_time}} là lúc máy chủ Spark nhận được bản ghi (có thể trễ thành \texttt{20:05:20}). Nhóm bắt buộc phân cửa sổ theo \texttt{event\_time} để doanh thu luôn phản ánh đúng khung giờ phát sinh, tránh hiện tượng lệch sổ giữa các kỳ báo cáo.
+
+\subsection{Cơ chế Watermark và giải phóng bộ nhớ trạng thái}
+Để vừa tiếp nhận các đơn hàng đến muộn hợp lệ vừa không phải giữ mãi mọi cửa sổ quá khứ gây tràn RAM, Spark dùng khái niệm \textbf{Watermark} ($W$) — mốc thời gian sự kiện lùi sau sự kiện mới nhất đã quan sát ($T_{\max}$) một ngưỡng trễ $\Delta$ (trong demo là \textbf{25 giây}):
+\[
+  W = T_{\max} - \Delta.
+\]
+\begin{itemize}[leftmargin=1.4em]
+  \item Nếu đơn trễ vẫn nằm sau mốc Watermark ($t_{\text{event}} \ge W$), Spark cập nhật bổ sung vào đúng cửa sổ quá khứ tương ứng ở trạng thái \texttt{PROVISIONAL}.
+  \item Khi mốc $W$ tiến vượt qua thời điểm kết thúc cửa sổ ($W \ge t_{\text{end}}$), cửa sổ đủ điều kiện chuyển sang trạng thái chốt \textbf{\texttt{FINAL}} và Spark giải phóng bộ nhớ trạng thái tương ứng.
+  \item Nếu đơn trễ quá sâu ($t_{\text{event}} < W$), Spark chủ động loại khỏi luồng trực tuyến để bảo vệ bộ nhớ, đồng thời tách sang luồng/bộ đếm \textbf{Quá hạn} phục vụ đối soát.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{images/spark_wm_update.png}
+\caption{Cơ chế Watermark và cập nhật kết quả tạm thời trong \textit{Update mode} (Nguồn: Apache Spark Documentation, Apache License 2.0).}
+\label{fig:spark-wm-update}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{images/spark_wm_append.png}
+\caption{So sánh với \textit{Append mode}: chỉ xuất hàng sau khi cửa sổ vượt qua ngưỡng Watermark (Nguồn: Apache Spark Documentation, Apache License 2.0).}
+\label{fig:spark-wm-append}
+\end{figure}
+
+Hệ thống của nhóm sử dụng \textbf{\textit{Update mode}} kết hợp trạng thái \texttt{PROVISIONAL} / \texttt{FINAL} tại Sink thay vì \textit{Append mode}, nhờ đó Dashboard cập nhật doanh thu gần thời gian thực ngay khi đang Flash Sale (tiêu chí \textbf{R5}) mà vẫn kiểm soát rõ đâu là số đã chốt sau Watermark (tiêu chí \textbf{R4}).
+
+\section{Phục hồi bằng Checkpoint và giới hạn tại đầu ra Sink}
+
+\subsection{Cơ chế Checkpoint (\texttt{offset log}, \texttt{state store}, \texttt{commit log})}
+Trong mỗi micro-batch $b$, Spark ghi bền vững vào thư mục \textbf{Checkpoint} theo đúng trình tự ba thành phần:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{\texttt{offset log}:} Ghi lại dải \texttt{offset} Kafka của batch $b$ \textit{trước} khi chạy tính toán.
+  \item \textbf{\texttt{state store}:} Kho khóa--giá trị có phiên bản lưu lại lịch sử trạng thái tích lũy tương ứng với từng batch.
+  \item \textbf{\texttt{commit log}:} Chỉ được ghi \textit{sau khi} hàm ghi đầu ra (\texttt{foreachBatch}) kết thúc thành công.
+\end{enumerate}
+
+Khi tiến trình Spark sập và khởi động lại trên cùng Checkpoint, Spark so sánh hai nhật ký: nếu thấy batch $b$ đã có trong \texttt{offset log} nhưng chưa có trong \texttt{commit log}, Spark nạp lại phiên bản state trước batch $b$ và \textbf{chạy lại (\textit{replay}) đúng dải offset của batch $b$} từ Kafka.
+
+\subsection{Lỗ hổng tại ranh giới Sink khi sử dụng \texttt{foreachBatch}}
+Mặc định phương thức \texttt{foreachBatch} trong Spark chỉ bảo đảm ngữ nghĩa \textbf{\textit{at-least-once}}: nếu Spark đã ghi xong dữ liệu xuống PostgreSQL (\texttt{COMMIT} thành công) nhưng sập nguồn \textit{ngay trước khi kịp ghi \texttt{commit log} vào Checkpoint}, lần khởi động lại Spark sẽ gọi lại hàm ghi cho đúng batch $b$ thêm một lần nữa. Do Spark không có giao dịch phân tán hai pha chung với PostgreSQL, bài toán chống ghi lặp sau phục hồi bắt buộc phải được giải quyết bằng giao thức tại tầng \textbf{PostgreSQL Sink} (Chương 5).

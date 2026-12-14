@@ -1,0 +1,140 @@
+\chapter{Kiến trúc toàn tuyến, thiết kế Sink nguyên tử và thực nghiệm Live Demo}
+
+\section{Kiến trúc tổng thể nguồn -- Kafka -- Spark -- PostgreSQL Sink}
+Tổng hợp từ hai chương trước, toàn bộ đường ống xử lý luồng sự kiện TMĐT được tổ chức thành bốn tầng phối hợp chặt chẽ (Hình~\ref{fig:e2e-arch}). Mỗi tầng giữ một trách nhiệm phục hồi rõ ràng nhằm nối chuỗi từ lúc sự kiện phát sinh tới lúc hiển thị trên Web Dashboard mà không làm lệch số liệu.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  stage/.style={draw=husblue, thick, rounded corners=2pt, fill=husgray, text width=2.55cm, minimum height=1.55cm, align=center, font=\footnotesize},
+  arr/.style={-{Latex[length=2.3mm]}, thick, draw=husblue}
+]
+  \node[stage] (n1) at (0,0) {\textbf{REES46 Producer}\\[3pt] \texttt{view/cart/buy}\\ \texttt{event\_id}, retry};
+  \node[stage] (n2) at (3.25,0) {\textbf{Apache Kafka 3.8}\\[3pt] 3 partitions\\ \texttt{acks=all}, log bền};
+  \node[stage] (n3) at (6.5,0) {\textbf{Spark 3.5.3}\\[3pt] Dedup \texttt{event\_id}\\ WM 25s, Checkpoint};
+  \node[stage] (n4) at (9.75,0) {\textbf{PostgreSQL 16}\\[3pt] 4 bảng Sink\\ Atomic \texttt{COMMIT}};
+  \node[stage] (n5) at (13.0,0) {\textbf{Dashboard}\\[3pt] Orders, GMV, Funnel\\ Lệch \texttt{\$0.00}};
+
+  \draw[arr] (n1) -- (n2);
+  \draw[arr] (n2) -- (n3);
+  \draw[arr] (n3) -- (n4);
+  \draw[arr] (n4) -- (n5);
+\end{tikzpicture}
+\caption{Kiến trúc xử lý luồng toàn tuyến từ tập dữ liệu REES46 đến Dashboard đối chiếu sai lệch \texttt{\$0.00}.}
+\label{fig:e2e-arch}
+\end{figure}
+
+\section{Thiết kế PostgreSQL Sink nguyên tử chống ghi lặp}
+
+\subsection{Ghi giá trị tuyệt đối và cấu trúc bốn bảng Sink}
+Để chịu được việc Spark gọi lại cùng một batch trong \texttt{foreachBatch}, hệ thống sử dụng hai nguyên tắc thiết kế cốt lõi:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Ghi giá trị tuyệt đối (\textit{Absolute Snapshot}) thay vì cộng dồn (\textit{Delta}):} Đầu ra của Spark ở \textit{Update mode} là giá trị tổng mới nhất $(N, V)$ của cửa sổ (ví dụ cập nhật từ \$200 lên \$350). Sink thực hiện ghi đè thay thế theo khóa chính $(G, \text{window\_start}, \text{category\_code})$ thay vì phép cộng \texttt{gmv = gmv + delta}. Nhờ đó việc chạy lại một batch không làm cộng thêm doanh thu.
+  \item \textbf{Tổ chức bốn bảng phối hợp trong PostgreSQL:}
+  \begin{itemize}[leftmargin=1.2em]
+    \item \texttt{registry}: Lưu thế hệ truy vấn hiện hành (\texttt{active\_generation} $G$), mốc Watermark đã chốt (\texttt{watermark\_ts}) và mốc \texttt{committed\_offsets} JSONB phục vụ đối chiếu chính xác.
+    \item \texttt{batch\_control}: Sổ cái kiểm soát từng cặp $(G, \text{batch\_id})$ với hai trạng thái \texttt{STAGING} hoặc \texttt{DONE}.
+    \item \texttt{stage}: Vùng đệm lưu tạm dữ liệu đầu ra của từng micro-batch trước khi công bố, tách ly khỏi phần đang hiển thị.
+    \item \texttt{result}: Bảng kết quả chính thức mà Dashboard đọc để hiển thị, kèm cột \texttt{status} (\texttt{PROVISIONAL} / \texttt{FINAL}) và \texttt{last\_batch\_id}.
+  \end{itemize}
+\end{enumerate}
+
+Ngoài bốn bảng lõi trên, hệ thống thực nghiệm bổ sung bảng \texttt{ground\_truth\_events} (lưu từng sự kiện \texttt{purchase} duy nhất kèm tọa độ \texttt{(kafka\_partition, kafka\_offset)}) và truy vấn dưới mức cô lập \texttt{REPEATABLE READ} so khớp tới đúng \texttt{committed\_offsets} để kiểm chứng độc lập sai lệch doanh thu theo thời gian thực.
+
+\subsection{Quy trình công bố nguyên tử 4 bước khi phục hồi sau sự cố}
+Trong mỗi lần thực thi hàm \texttt{process\_batch(batch\_df, batch\_id)} (Hình~\ref{fig:sink-recovery}):
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Bước 1 (Tiêu thụ đủ đầu ra):} Gọi \texttt{batch\_df.collect()} để bảo đảm toàn bộ đồ thị tính toán có trạng thái (cập nhật và dọn state sau Watermark) được thực thi đầy đủ.
+  \item \textbf{Bước 2 (Tra sổ \texttt{batch\_control}):} Kiểm tra cặp $(G, \text{batch\_id})$. Nếu trạng thái đã là \texttt{DONE} (tình huống replay sau khi sập trước khi ghi Spark \texttt{commit log}), hệ thống cập nhật log phục hồi và \textbf{bỏ qua hoàn toàn bước ghi Sink}.
+  \item \textbf{Bước 3 (Ghi vào \texttt{stage}):} Nếu chưa \texttt{DONE}, chèn bản chụp tuyệt đối vào bảng \texttt{stage} và ghi nhận trạng thái \texttt{STAGING}.
+  \item \textbf{Bước 4 (Một giao dịch \texttt{ACID COMMIT} duy nhất):} Thực hiện đồng thời trong cùng một transaction: (i) \texttt{INSERT ... ON CONFLICT DO UPDATE} từ \texttt{stage} sang \texttt{result} với điều kiện \texttt{result.status <> 'FINAL'}, (ii) chuyển các cửa sổ có \texttt{window\_end <= watermark\_ts} thành \texttt{FINAL}, (iii) cập nhật \texttt{registry} (\texttt{watermark\_ts}, \texttt{committed\_offsets}) và (iv) đánh dấu \texttt{batch\_control} thành \texttt{DONE}.
+\end{enumerate}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=husblue, fill=husgray, rounded corners=2pt, text width=11.6cm, inner sep=5.5pt, font=\small},
+  redbox/.style={draw=husred, thick, fill=red!6, rounded corners=2pt, text width=11.6cm, inner sep=5.5pt, font=\small},
+  greenbox/.style={draw=husgreen, thick, fill=green!6, rounded corners=2pt, text width=11.6cm, inner sep=5.5pt, font=\small},
+  arr/.style={-{Latex[length=2.3mm]}, thick, draw=husblue!80!black}
+]
+  \node[box] (s1) at (0,0) {\textbf{Bước 1--3:} Spark tiêu thụ batch $b$, ghi bản chụp tuyệt đối vào \texttt{stage} và đánh dấu \texttt{STAGING}.};
+  \node[greenbox, below=0.35cm of s1] (s2) {\textbf{Bước 4 (ACID COMMIT):} PostgreSQL cập nhật \texttt{result}, đánh dấu \texttt{FINAL}, lưu \texttt{committed\_offsets} và ghi \texttt{batch\_control = DONE} trong cùng 1 transaction.};
+  \node[redbox, below=0.35cm of s2] (s3) {\textbf{SỰ CỐ (exit 137):} Tiến trình Spark dừng đột ngột \textbf{ngay sau khi PostgreSQL đã COMMIT}, nhưng \textbf{trước khi Spark kịp ghi \texttt{commit log}} vào Checkpoint.};
+  \node[box, below=0.35cm of s3] (s4) {\textbf{Phục hồi \& Replay:} Spark tự khởi động lại, đọc Checkpoint thấy thiếu \texttt{commit log} nên chạy lại batch $b$. Bước 2 tra \texttt{batch\_control} thấy \texttt{DONE} $\rightarrow$ \textbf{bỏ qua ghi lặp} và hoàn tất \texttt{commit log}.};
+
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+\end{tikzpicture}
+\caption{Quy trình phục hồi khi Spark sập ngay sau PostgreSQL \texttt{COMMIT}, trước khi ghi Spark \texttt{commit log}.}
+\label{fig:sink-recovery}
+\end{figure}
+
+\section{Triển khai hệ thống Live Demo và kết quả kiểm chứng}
+
+\subsection{Cấu hình cụm Docker Compose và Web Dashboard}
+Nhằm kiểm chứng toàn bộ phân tích lý thuyết bằng thực nghiệm chạy thật (không giả lập số liệu tĩnh), nhóm xây dựng hệ thống hoàn chỉnh bằng \textbf{Docker Compose} (\texttt{demo/docker-compose.yml}) gồm bốn container độc lập:
+\begin{itemize}[leftmargin=1.4em]
+  \item \texttt{ecom-kafka} (\texttt{apache/kafka:3.8.1}, chế độ KRaft, topic \texttt{ecommerce-events} với 3 partition).
+  \item \texttt{ecom-spark} (\texttt{Spark 3.5.3} / PySpark Structured Streaming, \textbf{Window 20s}, \textbf{Watermark 25s}, \textbf{Micro-batch 2s}, lưu Checkpoint bền trên volume).
+  \item \texttt{ecom-postgres} (\texttt{postgres:16-alpine}, cài đủ 4 bảng Sink + \texttt{ground\_truth\_events} + \texttt{demo\_logs}).
+  \item \texttt{ecom-web} (\url{http://localhost:8000}, vừa làm Kafka Producer phát luồng 60.000 sự kiện REES46, vừa cung cấp giao diện giám sát 5 khu vực: thanh trạng thái đồng hồ dataset UTC, thanh điều khiển kèm thông báo Toast, 4 ô KPI gồm \textbf{Sai lệch doanh thu (GMV)}, bảng cửa sổ \texttt{PROVISIONAL} $\rightarrow$ \texttt{FINAL} và nhật ký log thời gian thực).
+\end{itemize}
+
+\subsection{Kết quả kiểm chứng 3 kịch bản sự cố thực tế}
+Nhóm thực hiện kiểm thử đầu--cuối (\textit{End-to-End}) qua trình duyệt trên toàn bộ luồng vận hành: khởi tạo sạch bằng nút \texttt{Reset} (về mốc \texttt{2019-10-14 12:00:00 UTC}, \texttt{\$0.00}), bật chế độ lưu lượng thường (\texttt{1x}, \textasciitilde 25 ev/s), chuyển tăng tải \textbf{Flash Sale (\texttt{5x}, \textasciitilde 125 ev/s)} để kiểm tra chuyển trạng thái \texttt{PROVISIONAL $\rightarrow$ FINAL}, và lần lượt kích hoạt ba kịch bản tiêm lỗi. Kết quả ghi nhận ở Bảng~\ref{tab:demo-results} cho thấy toàn bộ 8/8 hạng mục kiểm thử đều đạt yêu cầu với \textbf{Sai lệch doanh thu (GMV) luôn giữ ở mức \texttt{\$0.00}}.
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp kết quả kiểm chứng thực nghiệm trên tập dữ liệu REES46 (60.000 sự kiện).}
+\label{tab:demo-results}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\hsize=0.85\hsize}Y >{\hsize=0.95\hsize}Y >{\hsize=1.20\hsize}Y c}
+\toprule
+Kịch bản kiểm chứng & Thao tác & Cơ chế xử lý & Sai lệch GMV \\
+\midrule
+Luồng nền \& Flash Sale (\texttt{5x}) & Bơm sự kiện \texttt{view / cart / purchase} tăng 5 lần (\textasciitilde 125 ev/s). & Spark xử lý micro-batch 2s; các cửa sổ quá mốc Watermark 25s tự chốt từ \texttt{PROVISIONAL} sang \texttt{FINAL}. & \textcolor{husblue}{\textbf{\$0.00}} \\
+\addlinespace[4pt]
+Kịch bản 1: Tiêm trùng \texttt{event\_id} & Bơm lặp 6 đơn \texttt{purchase} giữ nguyên \texttt{event\_id} vào Kafka. & Kafka nhận bản ghi ở offset mới; Spark khử trùng bằng \texttt{dropDuplicates\-WithinWatermark}, không cộng đúp. & \textcolor{husblue}{\textbf{\$0.00}} \\
+\addlinespace[4pt]
+Kịch bản 2: Tiêm đơn đến muộn & Bơm đồng thời đơn \$350 (trễ 20s $<$ 25s) và đơn \$420 (trễ 120s $>$ 25s). & Đơn \$350 cộng đúng vào cửa sổ cũ; đơn \$420 bị lọc khỏi luồng trực tuyến và chuyển sang mục \texttt{Quá hạn: 1}. & \textcolor{husblue}{\textbf{\$0.00}} \\
+\addlinespace[4pt]
+Kịch bản 3: Tắt đột ngột Spark & Đặt bẫy ngắt nóng tiến trình Spark (\texttt{exit 137}) ngay sau PostgreSQL \texttt{COMMIT}. & Spark chuyển \texttt{RECOVERING $\rightarrow$ RUNNING}, replay lại batch từ Checkpoint; Sink tra \texttt{batch\_control = DONE} và bỏ qua ghi lặp. & \textcolor{husblue}{\textbf{\$0.00}} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Đánh đổi thiết kế và nghiệm thu năm tiêu chí}
+
+\subsection{Ba đánh đổi thiết kế chính}
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Ngưỡng Watermark ($\Delta = 25\text{s}$):} Tăng $\Delta$ nhận được thêm đơn trễ muộn nhưng làm phình trạng thái giữ trong RAM và kéo dài thời gian chờ chốt \texttt{FINAL}; giảm $\Delta$ giúp nhẹ RAM và chốt nhanh nhưng làm tăng tỷ lệ đơn quá hạn phải chuyển đối soát.
+  \item \textbf{Độ an toàn \texttt{acks = all} và \texttt{unclean = false}:} Bảo vệ tuyệt đối không mất đơn đã xác nhận, đổi lại độ trễ ghi tăng do chờ tập \texttt{ISR} đồng bộ và chấp nhận tạm ngừng nhận ghi khi số replica trong \texttt{ISR} tụt xuống dưới ngưỡng \texttt{min.insync.replicas}.
+  \item \textbf{Micro-batch + Sink giao dịch nguyên tử:} Đánh đổi một phần I/O qua bước ghi trung gian \texttt{stage} và tuần tự hóa khi \texttt{COMMIT} bảng \texttt{result} để đổi lấy khả năng kiểm soát và phục hồi nhất quán tuyệt đối sau sự cố.
+\end{enumerate}
+
+\subsection{Ma trận nghiệm thu năm tiêu chí độ tin cậy}
+Bảng~\ref{tab:r1r5-accept} tổng hợp lại mức đáp ứng của toàn bộ giải pháp sau khi đối chiếu cả lý thuyết lẫn kết quả thực nghiệm Live Demo.
+
+\begin{table}[H]
+\centering
+\caption{Bảng nghiệm thu năm tiêu chí độ tin cậy (R1--R5) của giải pháp Kafka--Spark--PostgreSQL.}
+\label{tab:r1r5-accept}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}l >{\hsize=1.05\hsize}Y >{\hsize=0.95\hsize}Y l}
+\toprule
+Tiêu chí & Cơ chế chịu trách nhiệm & Bằng chứng kiểm chứng & Đánh giá \\
+\midrule
+R1. Đầy đủ & Kafka partition, \texttt{RF}, \texttt{ISR}, \texttt{acks=all} + \texttt{retention} cho replay. & Không mất đơn trong suốt phiên Flash Sale 5x và tái chạy sau crash. & Đáp ứng \\
+\addlinespace[4pt]
+R2. Chống trùng & \texttt{Producer Idempotence} + Spark \texttt{dropDuplicates\-WithinWatermark} + Sink tuyệt đối. & Tiêm lặp 6 đơn \texttt{purchase} vẫn giữ sai lệch GMV = \texttt{\$0.00}. & Đáp ứng \\
+\addlinespace[4pt]
+R3. Phục hồi & Spark Checkpoint (\texttt{offset / state / commit log}) + \texttt{batch\_control = DONE}. & Spark tắt nóng (\texttt{exit 137}) sau \texttt{COMMIT} tự bật lại, không ghi đúp. & Đáp ứng \\
+\addlinespace[4pt]
+R4. Chịu trễ & Cửa sổ theo \texttt{event\_time} + Watermark ($\Delta = 25\text{s}$) + tách mục \texttt{Quá hạn}. & Đơn \$350 (trễ 20s) cộng đúng cửa sổ; đơn \$420 (trễ 120s) tách đối soát. & Đáp ứng \\
+\addlinespace[4pt]
+R5. Kịp thời & Micro-batch 2s cập nhật liên tục, tách trạng thái \texttt{PROVISIONAL} và \texttt{FINAL}. & Bảng cửa sổ cập nhật 1--2s/lần và tự động chuyển \texttt{FINAL} sau 25s. & Đáp ứng \\
+\bottomrule
+\end{tabularx}
+\end{table}

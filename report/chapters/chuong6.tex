@@ -1,0 +1,19 @@
+\chapter{Kết luận và hướng phát triển}
+
+\section{Kết quả đạt được của đề tài}
+Trên cơ sở phân tích chuyên sâu tài liệu và cơ chế nội bộ của Apache Kafka, Apache Spark Structured Streaming và PostgreSQL, kết hợp triển khai thực nghiệm trên tập dữ liệu thật REES46, báo cáo đã đạt được các kết quả chính sau:
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Làm rõ bản chất độ tin cậy luồng dữ liệu TMĐT:} Phân tách rành mạch hai ranh giới dễ gây sai lệch doanh thu (\textit{Nguồn $\rightarrow$ Kafka} và \textit{Spark $\rightarrow$ Sink}), chuẩn hóa câu hỏi nghiên cứu và bộ 5 tiêu chí đánh giá \textbf{R1--R5} hướng tới ngữ nghĩa kết quả \textit{end-to-end exactly-once}.
+  \item \textbf{Giải pháp phối hợp ba tầng bổ trợ lẫn nhau:}
+  \begin{itemize}[leftmargin=1.2em]
+    \item \textbf{Apache Kafka} hấp thụ tải đột biến theo phân vùng \texttt{key = category\_code}, bảo vệ bản ghi bằng \texttt{ISR}/\texttt{ELR}/\texttt{acks=all} và cho phép đọc lại theo \texttt{offset}.
+    \item \textbf{Apache Spark Structured Streaming} khắc phục giới hạn của Kafka bằng khử trùng có trạng thái theo \texttt{event\_id}, tính toán theo \texttt{event\_time} kết hợp Watermark và lưu tiến độ/trạng thái qua Checkpoint.
+    \item \textbf{PostgreSQL ACID Sink} khắc phục giới hạn tại \texttt{foreachBatch} bằng ghi giá trị tuyệt đối, bảng sổ \texttt{batch\_control} và giao dịch \texttt{COMMIT} nguyên tử công bố hai trạng thái \texttt{PROVISIONAL} / \texttt{FINAL}.
+  \end{itemize}
+  \item \textbf{Kiểm chứng thành công bằng hệ thống Live Demo hoàn chỉnh:} Cụm 4 container Docker Compose chạy luồng 60.000 sự kiện REES46 (\texttt{view/cart/purchase}) và vượt qua trọn vẹn ba kịch bản tiêm lỗi (gửi lặp \texttt{event\_id}, đơn đến muộn 20s/120s, sập Spark sau \texttt{COMMIT}) với \textbf{Sai lệch doanh thu (GMV) luôn bằng \texttt{\$0.00}}.
+\end{enumerate}
+
+\section{Điều kiện vận hành và hướng mở rộng}
+Để giải pháp giữ vững độ tin cậy khi đưa vào môi trường sản xuất thực tế, cần duy trì đồng bộ các điều kiện vận hành: (i) dịch vụ nguồn phải giữ bền sự kiện chưa nhận \texttt{ACK} và giữ nguyên \texttt{event\_id}, \texttt{event\_time}, \texttt{price} khi retry; (ii) thời hạn lưu giữ \texttt{retention} của Kafka phải đủ dài hơn thời gian phát hiện và khắc phục sự cố; (iii) thư mục Checkpoint được lưu bền và bảo đảm quy tắc một truy vấn ghi trên mỗi Checkpoint; và (iv) xây dựng quy trình đối soát định kỳ cho các đơn quá hạn vượt Watermark.
+
+Trong các giai đoạn phát triển tiếp theo, hệ thống có thể mở rộng theo ba hướng: chuyển đổi khóa phân vùng linh hoạt sang \texttt{user\_session} để tránh lệch tải \textit{Hot Partition} khi một danh mục quá lớn; triển khai cụm đa nút thực tế để đo kiểm năng lực chịu tải định lượng (\textit{benchmark} SLA dưới tải hàng chục nghìn sự kiện/giây); và bổ sung luồng hậu kiểm tự động hợp nhất các giao dịch quá hạn vào kho dữ liệu báo cáo cuối ngày.

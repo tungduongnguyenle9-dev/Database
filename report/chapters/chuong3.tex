@@ -1,0 +1,91 @@
+\chapter{Apache Kafka trong tiếp nhận và bảo vệ luồng sự kiện TMĐT}
+
+\section{Kiến trúc tiếp nhận và phân vùng chịu tải}
+
+\subsection{Topic, Partition, Offset và Consumer Group}
+Apache Kafka tổ chức dữ liệu theo \textbf{Topic} (tên kênh logic nhóm cùng một loại luồng dữ liệu — trong hệ thống là \texttt{ecommerce-events}). Để tránh nghẽn cổ chai khi lưu lượng Flash Sale tăng vọt, mỗi Topic được chia thành nhiều \textbf{Partition} độc lập ($P_0, P_1, P_2$). Mỗi Partition là một tệp nhật ký chỉ ghi nối tiếp vào cuối (\textit{append-only log}), trong đó từng bản ghi được gán một số nguyên 64-bit tăng đơn điệu gọi là \textbf{\texttt{offset}}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{images/kafka_partitions.png}
+\caption{Mô hình Producer ghi song song vào các partition của một topic Kafka (Nguồn: Apache Kafka Documentation, Apache License 2.0).}
+\label{fig:kafka-partitions}
+\end{figure}
+
+Nhờ ghi tuần tự ra đĩa (\textit{Sequential I/O}) kết hợp bộ nhớ đệm trang hệ điều hành (\textit{OS Page Cache}) và truyền không sao chép (\textit{Zero-Copy}), Kafka đạt thông lượng rất cao. Phía đọc, các tiến trình tiêu thụ tạo thành một \textbf{Consumer Group} (hoặc các tác vụ đọc của Spark). Trong cùng một nhóm, \textbf{mỗi Partition tại một thời điểm chỉ do tối đa một Consumer đọc} để giữ nguyên thứ tự và tránh tranh chấp khóa, do đó số lượng Partition quyết định mức song song tối đa ở tầng đọc.
+
+\subsection{Phân vùng theo khóa \texttt{key = category} và phân biệt \texttt{offset} với \texttt{event\_id}}
+Khi Producer gửi sự kiện, Kafka băm chuỗi byte của khóa bằng thuật toán \texttt{Murmur2} rồi lấy phần dư theo số partition $n$:
+\[
+  p = \operatorname{positive}(\operatorname{murmur2}(k)) \bmod n.
+\]
+Trong bài toán và bản demo, nhóm đặt \texttt{key = category\_code} (ví dụ \texttt{electronics}, \texttt{apparel}, \texttt{appliances}) trên 3 partition, giúp gom các sự kiện cùng danh mục vào chung một partition. (Trong triển khai quy mô lớn có nguy cơ lệch tải \textit{Hot Partition} nếu một danh mục chiếm quá nhiều lưu lượng, có thể chuyển sang \texttt{key = user\_session} hoặc \texttt{user\_id} để rải tải đều hơn, đánh đổi thêm chi phí shuffle ở Spark.)
+
+Cần nhấn mạnh sự khác biệt giữa tọa độ vật lý và định danh nghiệp vụ: bộ ba \texttt{(topic, partition, offset)} chỉ định vị vị trí bản ghi trong log để quản lý tiến độ đọc và phát lại. Nếu cùng một đơn hàng \texttt{purchase} bị phía nguồn gửi lại lần hai, Kafka vẫn cấp cho nó một \texttt{offset} mới — do đó \texttt{offset} \textbf{không thể} thay thế \texttt{event\_id} trong khâu chống trùng doanh thu.
+
+\section{Bảo vệ dữ liệu trước lỗi Broker}
+
+\subsection{Nhân bản (\textit{Replication}), tập \texttt{ISR}, \texttt{LEO} và \texttt{High Watermark}}
+Để không mất dữ liệu khi một máy chủ Kafka (\textbf{Broker}) gặp sự cố, mỗi Partition được sao chép ra nhiều Broker theo hệ số nhân bản \textbf{\texttt{RF}} (ví dụ \texttt{RF = 3}): một \textbf{Leader} nhận ghi/đọc chính và các \textbf{Follower} sao chép liên tục theo Leader.
+
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{\texttt{ISR} (\textit{In-Sync Replicas}):} Tập các bản sao đang đồng bộ kịp với Leader (nếu một Follower rớt mạng hoặc trễ quá ngưỡng \texttt{replica.lag.time.max.ms} sẽ bị loại khỏi \texttt{ISR}).
+  \item \textbf{\texttt{LEO} (\textit{Log End Offset}):} Vị trí dòng trống tiếp theo sẽ được ghi trên từng Broker.
+  \item \textbf{\texttt{HW} (\textit{High Watermark}):} Biên commit ở lớp sao chép — mốc mà mọi bản sao trong \texttt{ISR} đều đã lưu xong. Consumer chỉ đọc các bản ghi có \texttt{offset < HW}.
+  \item \textbf{Bộ cấu hình an toàn:} Đặt \texttt{RF = 3}, \texttt{min.insync.replicas = 2} và \texttt{acks = all}. Producer chỉ nhận phản hồi thành công khi toàn bộ tập \texttt{ISR} hiện hành (tối thiểu 2 máy) đã lưu bản ghi. Nếu số máy trong \texttt{ISR} tụt xuống dưới 2, Kafka từ chối ghi mới thay vì ghi rủi ro vào một máy duy nhất.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  broker/.style={draw=husblue, thick, fill=husgray!40, rounded corners=2pt, text width=4.65cm, inner sep=6pt, minimum height=2.2cm, align=center, font=\small},
+  brokerbad/.style={draw=husred, thick, fill=red!4, rounded corners=2pt, text width=4.65cm, inner sep=6pt, minimum height=2.2cm, align=center, font=\small}
+]
+  \node[broker] (a) at (0,0) {\textbf{Broker A (Leader, ISR)}\\[4pt] \footnotesize\texttt{40:view | 41:cart | 42:\$499}\\[4pt] \footnotesize\texttt{LEO = 43}};
+  \node[broker] (b) [right=0.45cm of a] {\textbf{Broker B (Follower, ISR)}\\[4pt] \footnotesize\texttt{40:view | 41:cart | 42:\$499}\\[4pt] \footnotesize\texttt{LEO = 43}};
+  \node[brokerbad] (c) [right=0.45cm of b] {\textcolor{husred}{\textbf{Broker C (Chậm / rời ISR)}}\\[4pt] \footnotesize\texttt{40:view | 41:cart | }\textcolor{husred}{\texttt{thiếu}}\\[4pt] \footnotesize\textcolor{husred}{\texttt{LEO = 42}}};
+\end{tikzpicture}%
+}
+\caption{Tiến độ sao chép giữa 3 Broker (\texttt{RF = 3}): \texttt{Broker A} và \texttt{Broker B} thuộc \texttt{ISR} đều đã có đơn \$499 (\texttt{offset 42}), trong khi \texttt{Broker C} bị trễ nên không đủ điều kiện bầu Clean.}
+\label{fig:kafka-isr}
+\end{figure}
+
+\subsection{Chính sách bầu Leader an toàn (\texttt{ISR}, \texttt{ELR}) và tắt \texttt{Unclean}}
+Khi Leader sập, cụm điều phối \textbf{KRaft} (dùng giao thức đồng thuận Raft, không cần ZooKeeper) sẽ bầu Leader mới theo thứ tự ưu tiên ở Bảng~\ref{tab:kafka-election}. Đặc biệt từ Kafka 4.1, tính năng \textbf{\texttt{ELR}} (\textit{Eligible Leader Replicas} -- KIP-966) theo dõi các bản sao tuy đã rời \texttt{ISR} nhưng vẫn chắc chắn giữ đủ toàn bộ dữ liệu đã commit, giúp nâng cao độ sẵn sàng mà vẫn giữ an toàn \textit{Clean}. Nhóm tắt hoàn toàn \texttt{unclean.leader.election.enable = false} để ưu tiên không mất đơn hàng thay vì bầu liều Broker C.
+
+\begin{table}[H]
+\centering
+\caption{Chính sách lựa chọn ứng viên bầu Leader mới khi Broker Leader gặp sự cố.}
+\label{tab:kafka-election}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}l Y l}
+\toprule
+Ứng viên bầu Leader mới & Tình trạng bản ghi đã commit & Chính sách \\
+\midrule
+Replica trong \texttt{ISR} & Có đủ toàn bộ bản ghi đã commit & \textbf{Clean} (ưu tiên 1) \\
+Replica trong \texttt{ELR} (Kafka 4.1) & Có đủ phần đã commit dù đã rời khỏi \texttt{ISR} & \textbf{Clean} (tăng khả dụng) \\
+Replica cũ ngoài \texttt{ISR / ELR} & Có thể thiếu bản ghi đã trả \texttt{ACK} cho producer & \textcolor{husred}{\textbf{Unclean -- Tắt}} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Chống lặp tầng mạng, đọc lại và giới hạn của Kafka}
+
+\subsection{Producer Idempotence (gửi lũy đẳng) và Retention/Replay}
+Để xử lý tình huống mất gói \texttt{ACK} khiến Producer tự gửi lại (\textit{retry}), cơ chế \textbf{Producer Idempotence} gắn bộ ba \texttt{(PID, epoch, sequence number)} cho mỗi gói tin theo từng cặp \texttt{(Producer, Partition)}:
+\begin{itemize}[leftmargin=1.4em]
+  \item \texttt{PID}: định danh phiên Producer gửi;
+  \item \texttt{epoch}: đời kết nối, dùng để chặn tiến trình cũ bị treo (\textit{zombie});
+  \item \texttt{sequence number}: số thứ tự tăng dần từng gói tin trên partition.
+\end{itemize}
+Khi gói retry mang cùng \texttt{(PID, seq)} quay lại, Broker nhận ra đã ghi ở \texttt{offset} trước đó nên \textbf{không nối thêm dòng mới}, chỉ trả lại \texttt{ACK} cũ.
+
+Song song đó, Kafka lưu log theo chính sách \textbf{\texttt{retention} (thời hạn lưu giữ)} độc lập với tiến độ đọc của Spark. Miễn thời hạn lưu giữ dài hơn thời gian phát hiện và sửa sự cố, Spark khi khởi động lại có thể \textbf{đọc lại (\textit{replay})} từ \texttt{offset} cũ mà không bỏ sót đơn Flash Sale.
+
+\subsection{Hai giới hạn Kafka không tự giải quyết được}
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Không khử trùng được trùng lặp nghiệp vụ theo \texttt{event\_id}:} \textit{Producer Idempotence} chỉ chặn được khi \textit{một yêu cầu} tự retry trong cùng phiên gửi (\texttt{PID, seq}). Nếu dịch vụ nguồn (như \textit{webhook}) gửi một yêu cầu mới mang cùng \texttt{event\_id}, Kafka cấp \texttt{sequence} mới và vẫn ghi nối thêm vào log $\rightarrow$ nguy cơ cộng đúp GMV.
+  \item \textbf{Không kiểm soát được đầu ra PostgreSQL:} Giao dịch (\textit{Transaction}) của Kafka chỉ có phạm vi nội bộ Kafka, không thể đồng bộ nguyên tử với bảng doanh thu trong PostgreSQL bên ngoài.
+\end{enumerate}
+Hai giới hạn này tất yếu dẫn tới vai trò của \textbf{Apache Spark} (Chương 4) và \textbf{PostgreSQL Sink} (Chương 5).
